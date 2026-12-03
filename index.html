@@ -11,7 +11,7 @@
   <!-- Font Awesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <script>
-    tailwind.config = {
+    if (typeof tailwind !== 'undefined') tailwind.config = {
       theme: {
         extend: {
           colors: {
@@ -302,20 +302,78 @@
       100% { background-position: 0 48px, 0 48px; }
     }
 
-    /* 3D 悬浮立体登录卡片 */
+    /* 3D 悬浮立体登录卡片与多层景深 */
     .login-3d-stage {
-      perspective: 1400px;
+      perspective: 1500px;
     }
     .login-3d-card {
       transform-style: preserve-3d;
       transition: transform 0.18s ease-out, box-shadow 0.25s ease;
       box-shadow:
-        0 30px 70px -18px rgba(14, 165, 233, 0.22),
-        0 14px 32px -12px rgba(15, 23, 42, 0.12),
-        inset 0 1px 1px rgba(255, 255, 255, 0.95);
+        0 36px 80px -16px rgba(14, 165, 233, 0.26),
+        0 18px 40px -12px rgba(30, 41, 59, 0.14),
+        0 1px 0 rgba(255, 255, 255, 0.95),
+        inset 0 2px 2px rgba(255, 255, 255, 0.98);
     }
     .login-3d-layer {
-      transform: translateZ(18px);
+      transform-style: preserve-3d;
+      transform: translateZ(22px);
+    }
+    .login-3d-float-panel {
+      transform: translateZ(36px);
+      box-shadow:
+        0 20px 38px -12px rgba(14, 165, 233, 0.22),
+        0 8px 18px -6px rgba(15, 23, 42, 0.08),
+        inset 0 1px 1px rgba(255, 255, 255, 1);
+    }
+    .login-3d-subcard {
+      transform: translateZ(14px);
+      box-shadow:
+        0 6px 14px -4px rgba(14, 165, 233, 0.12),
+        inset 0 1px 0 rgba(255, 255, 255, 0.95);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .login-3d-subcard:hover {
+      transform: translateZ(22px) translateY(-2px);
+      box-shadow:
+        0 12px 22px -6px rgba(14, 165, 233, 0.22),
+        inset 0 1px 0 rgba(255, 255, 255, 1);
+    }
+    .btn-3d-tech {
+      box-shadow:
+        0 5px 0 #1d4ed8,
+        0 14px 26px -6px rgba(37, 99, 235, 0.48),
+        inset 0 1px 1px rgba(255, 255, 255, 0.45);
+      transition: box-shadow 0.15s ease, filter 0.15s ease;
+    }
+    .btn-3d-tech:hover {
+      filter: brightness(1.06);
+      box-shadow:
+        0 5px 0 #1d4ed8,
+        0 18px 32px -6px rgba(37, 99, 235, 0.58),
+        inset 0 1px 2px rgba(255, 255, 255, 0.6);
+    }
+    .btn-3d-tech:active {
+      filter: brightness(0.96);
+      box-shadow:
+        0 2px 0 #1d4ed8,
+        0 6px 14px -4px rgba(37, 99, 235, 0.4),
+        inset 0 2px 4px rgba(15, 23, 42, 0.2);
+    }
+    @keyframes isoFloat {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-6px) rotate(3deg); }
+    }
+    .tech-iso-float {
+      animation: isoFloat 5s ease-in-out infinite;
+    }
+    @keyframes holoSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .tech-holo-ring {
+      transform-origin: center;
+      animation: holoSpin 22s linear infinite;
     }
 
     /* 顶部扫描光束与跳动频谱线条 */
@@ -394,162 +452,283 @@
   </style>
 </head>
 <body class="bg-gray-100 text-gray-800 font-sans min-h-screen flex flex-col">
-  <!-- 浅色调 · 智能化配码补单主题 3D 科技登录封面 -->
+  <!-- 浅色调3D立体感与动态粒子线条科技登录封面 -->
   <section id="login-cover" class="fixed inset-0 z-[100] flex items-center justify-center p-4 md:p-8 tech-login-bg overflow-hidden">
     <!-- 3D 透视动态流动地面网格 -->
     <div class="tech-3d-floor"></div>
 
-    <!-- 动态粒子连线 Canvas -->
+    <!-- 动态粒子连线与跳动光束 Canvas -->
     <canvas id="login-particle-canvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
 
-    <!-- 供应链补单数据流矢量背景 -->
+    <!-- 非对称多层次纹路感矢量流动背景 -->
     <svg class="absolute inset-0 w-full h-full pointer-events-none opacity-85" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
       <defs>
-        <linearGradient id="bi-line-blue" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stop-color="#0ea5e9" stop-opacity="0.06" />
-          <stop offset="50%" stop-color="#0284c7" stop-opacity="0.42" />
-          <stop offset="100%" stop-color="#10b981" stop-opacity="0.12" />
+        <linearGradient id="bi-line-blue" x1="0%" y1="0%" x2="100%" y2="25%">
+          <stop offset="0%" stop-color="#0ea5e9" stop-opacity="0.05" />
+          <stop offset="45%" stop-color="#0284c7" stop-opacity="0.38" />
+          <stop offset="100%" stop-color="#4f46e5" stop-opacity="0.06" />
         </linearGradient>
-        <linearGradient id="bi-line-slate" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stop-color="#94a3b8" stop-opacity="0.06" />
-          <stop offset="50%" stop-color="#38bdf8" stop-opacity="0.24" />
-          <stop offset="100%" stop-color="#94a3b8" stop-opacity="0.05" />
+        <linearGradient id="bi-line-slate" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.06" />
+          <stop offset="55%" stop-color="#6366f1" stop-opacity="0.24" />
+          <stop offset="100%" stop-color="#94a3b8" stop-opacity="0.04" />
         </linearGradient>
       </defs>
-      <path d="M-40,145 L260,145 L335,88 L820,88 L900,145 L1480,145" fill="none" stroke="url(#bi-line-blue)" stroke-width="1.4" />
-      <path d="M-40,145 L260,145 L335,88 L820,88 L900,145 L1480,145" fill="none" stroke="#10b981" stroke-opacity="0.45" stroke-width="2" class="tech-pulse-line" />
-      <path d="M-40,755 L320,755 L410,675 L1010,675 L1100,755 L1480,755" fill="none" stroke="url(#bi-line-blue)" stroke-width="1.4" />
-      <path d="M-40,755 L320,755 L410,675 L1010,675 L1100,755 L1480,755" fill="none" stroke="#0ea5e9" stroke-opacity="0.45" stroke-width="2" class="tech-pulse-line" />
-      <path d="M180,0 L180,900" fill="none" stroke="url(#bi-line-slate)" stroke-width="1" stroke-dasharray="5 5" />
-      <path d="M1260,0 L1260,900" fill="none" stroke="url(#bi-line-slate)" stroke-width="1" stroke-dasharray="5 5" />
-      <circle cx="335" cy="88" r="3.5" fill="#10b981" fill-opacity="0.6" />
-      <circle cx="820" cy="88" r="3.5" fill="#0284c7" fill-opacity="0.6" />
-      <circle cx="410" cy="675" r="3.5" fill="#0ea5e9" fill-opacity="0.55" />
-      <circle cx="1010" cy="675" r="3.5" fill="#10b981" fill-opacity="0.55" />
+      <!-- 左上至右中斜向多层纹理流线 -->
+      <path d="M-60,210 C180,190 290,72 520,108 C760,146 920,40 1210,132 C1330,170 1420,145 1500,120" fill="none" stroke="url(#bi-line-blue)" stroke-width="1.3" />
+      <path d="M-60,232 C195,208 310,94 535,128 C775,164 935,62 1225,154 C1345,190 1435,162 1500,142" fill="none" stroke="#38bdf8" stroke-opacity="0.34" stroke-width="1.1" class="tech-pulse-line" />
+      <path d="M-60,254 C210,226 330,116 550,148 C790,182 950,84 1240,176 C1360,210 1450,180 1500,164" fill="none" stroke="url(#bi-line-slate)" stroke-width="0.9" />
+      <!-- 右下偏置织物/等高线纹路 -->
+      <path d="M-40,790 C220,745 430,835 680,715 C890,615 1120,765 1490,625" fill="none" stroke="url(#bi-line-blue)" stroke-width="1.5" />
+      <path d="M-40,814 C235,768 445,856 695,738 C905,638 1135,788 1490,648" fill="none" stroke="#6366f1" stroke-opacity="0.32" stroke-width="1.2" class="tech-pulse-line" />
+      <path d="M-40,838 C250,790 460,876 710,760 C920,660 1150,810 1490,670" fill="none" stroke="url(#bi-line-slate)" stroke-width="0.9" />
+      <!-- 非对称细斜向纹理参考线 -->
+      <path d="M110,-20 L315,920" fill="none" stroke="url(#bi-line-slate)" stroke-width="0.8" stroke-dasharray="4 6" />
+      <path d="M1190,-20 L1020,920" fill="none" stroke="url(#bi-line-slate)" stroke-width="0.8" stroke-dasharray="3 7" />
+      <circle cx="520" cy="108" r="3" fill="#0ea5e9" fill-opacity="0.55" />
+      <circle cx="1210" cy="132" r="2.5" fill="#4f46e5" fill-opacity="0.5" />
+      <circle cx="680" cy="715" r="3.2" fill="#2563eb" fill-opacity="0.5" />
     </svg>
 
     <!-- 3D 立体倾斜舞台 -->
     <div class="login-3d-stage relative w-full max-w-4xl z-10">
-      <div class="absolute -inset-2 rounded-3xl bg-gradient-to-br from-sky-300/25 via-emerald-200/20 to-indigo-300/25 blur-xl pointer-events-none"></div>
+      <!-- 3D 悬浮背板阴影层 -->
+      <div class="absolute -inset-2 rounded-3xl bg-gradient-to-br from-sky-300/30 via-white/40 to-indigo-300/30 blur-xl pointer-events-none"></div>
 
-      <div id="login-3d-card" class="login-3d-card relative w-full grid grid-cols-1 md:grid-cols-12 rounded-2xl border border-sky-200/80 bg-white/90 backdrop-blur-2xl overflow-hidden">
+      <div id="login-3d-card" class="login-3d-card relative w-full grid grid-cols-1 md:grid-cols-12 rounded-2xl border border-sky-200/90 bg-white/90 backdrop-blur-2xl overflow-hidden">
         <!-- 四角科技感折角准星 -->
-        <span class="absolute top-2 left-2 w-3 h-3 border-t-2 border-l-2 border-sky-500/70 rounded-tl pointer-events-none z-20"></span>
-        <span class="absolute top-2 right-2 w-3 h-3 border-t-2 border-r-2 border-emerald-500/70 rounded-tr pointer-events-none z-20"></span>
-        <span class="absolute bottom-2 left-2 w-3 h-3 border-b-2 border-l-2 border-sky-500/70 rounded-bl pointer-events-none z-20"></span>
-        <span class="absolute bottom-2 right-2 w-3 h-3 border-b-2 border-r-2 border-emerald-500/70 rounded-br pointer-events-none z-20"></span>
+        <span class="absolute top-2.5 left-2.5 w-3.5 h-3.5 border-t-2 border-l-2 border-sky-500/80 rounded-tl pointer-events-none z-20"></span>
+        <span class="absolute top-2.5 right-2.5 w-3.5 h-3.5 border-t-2 border-r-2 border-indigo-500/80 rounded-tr pointer-events-none z-20"></span>
+        <span class="absolute bottom-2.5 left-2.5 w-3.5 h-3.5 border-b-2 border-l-2 border-sky-500/80 rounded-bl pointer-events-none z-20"></span>
+        <span class="absolute bottom-2.5 right-2.5 w-3.5 h-3.5 border-b-2 border-r-2 border-indigo-500/80 rounded-br pointer-events-none z-20"></span>
 
         <!-- 顶部扫描光束 -->
-        <div class="absolute top-0 inset-x-0 h-[2.5px] bg-slate-100 overflow-hidden z-20">
-          <div class="w-1/2 h-full bg-gradient-to-r from-transparent via-sky-500 to-emerald-500 tech-scan-beam"></div>
+        <div class="absolute top-0 inset-x-0 h-[3px] bg-slate-100 overflow-hidden z-20">
+          <div class="w-1/2 h-full bg-gradient-to-r from-transparent via-sky-500 to-indigo-500 tech-scan-beam"></div>
         </div>
 
-        <!-- 左侧：智能化配码补单主题展示区 -->
-        <div class="hidden md:flex md:col-span-6 flex-col justify-between p-8 bg-gradient-to-br from-sky-50/90 via-white to-emerald-50/60 border-r border-slate-200/80 relative">
-          <div class="login-3d-layer">
-            <div class="float-3d-badge inline-flex items-center space-x-2 px-3 py-1 rounded-full border border-emerald-200 bg-white/95 shadow-sm text-[11px] font-semibold text-emerald-700 tracking-wide">
-              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
-              <span>SMART SIZE-MATRIX REPLENISHMENT</span>
-            </div>
-            <h2 class="mt-4 text-2xl font-bold text-slate-900 tracking-tight leading-snug">商品智能化配码补单系统</h2>
-            <p class="mt-2 text-xs text-slate-500 leading-relaxed">专为多色多尺码鞋服供应链打造，基于全渠道销量占比与现存库存自动收敛「总库销占比差」，实现精准配码补单。</p>
+        <!-- 左侧：3D 立体科技感全息数据看板展示区 -->
+        <div class="hidden md:flex md:col-span-6 flex-col justify-between p-7 lg:p-8 bg-gradient-to-br from-sky-50/90 via-white/95 to-indigo-50/80 border-r border-slate-200/80 relative overflow-hidden">
+          <!-- 右上角悬浮 3D 等距线框立方体矢量图形 -->
+          <div class="absolute -top-3 -right-3 w-36 h-36 opacity-80 pointer-events-none tech-iso-float">
+            <svg viewBox="0 0 140 140" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="iso-top" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.35" />
+                  <stop offset="100%" stop-color="#818cf8" stop-opacity="0.2" />
+                </linearGradient>
+                <linearGradient id="iso-left" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="#0ea5e9" stop-opacity="0.25" />
+                  <stop offset="100%" stop-color="#2563eb" stop-opacity="0.08" />
+                </linearGradient>
+              </defs>
+              <circle cx="70" cy="70" r="54" fill="none" stroke="#38bdf8" stroke-opacity="0.22" stroke-width="1" stroke-dasharray="6 5" class="tech-holo-ring" />
+              <polygon points="70,28 106,48 70,68 34,48" fill="url(#iso-top)" stroke="#0ea5e9" stroke-opacity="0.55" stroke-width="1.2" />
+              <polygon points="34,48 70,68 70,108 34,88" fill="url(#iso-left)" stroke="#0284c7" stroke-opacity="0.45" stroke-width="1.2" />
+              <polygon points="106,48 70,68 70,108 106,88" fill="#6366f1" fill-opacity="0.12" stroke="#4f46e5" stroke-opacity="0.45" stroke-width="1.2" />
+              <circle cx="70" cy="28" r="2.5" fill="#0ea5e9" />
+              <circle cx="106" cy="48" r="2.5" fill="#6366f1" />
+              <circle cx="34" cy="48" r="2.5" fill="#38bdf8" />
+            </svg>
           </div>
 
-          <!-- 智能配码补单引擎 3D 示意图卡 -->
-          <div class="my-5 rounded-xl border border-sky-200/80 bg-white/95 p-4 shadow-[0_14px_30px_-10px_rgba(14,165,233,0.16)] login-3d-layer">
+          <div class="login-3d-layer relative z-10">
+            <div class="float-3d-badge inline-flex items-center space-x-2 px-3 py-1 rounded-full border border-sky-200/90 bg-white/95 shadow-sm text-[11px] font-semibold text-sky-700 tracking-wide">
+              <span class="w-2 h-2 rounded-full bg-sky-500 animate-ping"></span>
+              <span>INTELLIGENT BI MATRIX · 3D ENGINE</span>
+            </div>
+            <h2 class="mt-4 text-2xl font-extrabold text-slate-900 tracking-tight leading-snug">商品智能化配码补单系统</h2>
+            <p class="mt-1.5 text-xs text-slate-500 leading-relaxed">面向鞋服多色多尺码的精细化库销诊断与智能配码工作台，支持 80 万行级高速聚合与实时测算。</p>
+          </div>
+
+          <!-- 3D 立体等距柱状矩阵与全息趋势视窗 -->
+          <div class="my-4 rounded-2xl border border-sky-200/80 bg-white/95 p-4 login-3d-float-panel relative z-10">
             <div class="flex items-center justify-between text-[11px] text-slate-500 pb-2 border-b border-slate-100">
-              <span class="font-semibold text-slate-700 flex items-center space-x-1.5">
-                <i class="fa-solid fa-boxes-stacked text-sky-600"></i>
-                <span>SKU 智能配码分配模拟 (38~44码)</span>
+              <span class="font-bold text-slate-700 flex items-center space-x-1.5">
+                <svg class="w-4 h-4 text-sky-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M12 2L2 7l10 5 10-5-10-5z" />
+                  <path d="M2 17l10 5 10-5" />
+                  <path d="M2 12l10 5 10-5" />
+                </svg>
+                <span>3D 立体库销矩阵视窗</span>
               </span>
-              <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-mono text-[10px] font-bold">差值收敛</span>
+              <span class="px-2 py-0.5 rounded-full bg-sky-50 border border-sky-200 font-mono text-[10px] text-sky-600 font-bold">LIVE SYNC</span>
             </div>
 
-            <!-- 尺码配码跳动柱状条 (38~44码) -->
-            <div class="mt-3 relative h-24 flex items-end justify-between gap-2 px-2 pb-5 border-b border-slate-100">
-              <div class="flex flex-col items-center flex-1">
-                <div class="w-3.5 h-8 rounded-t bg-gradient-to-t from-sky-400 to-cyan-300 jump-bar" style="animation-delay: 0s;"></div>
-                <span class="text-[10px] font-mono text-slate-500 mt-1">38</span>
-              </div>
-              <div class="flex flex-col items-center flex-1">
-                <div class="w-3.5 h-12 rounded-t bg-gradient-to-t from-sky-500 to-blue-400 jump-bar" style="animation-delay: 0.2s;"></div>
-                <span class="text-[10px] font-mono text-slate-500 mt-1">39</span>
-              </div>
-              <div class="flex flex-col items-center flex-1">
-                <div class="w-3.5 h-16 rounded-t bg-gradient-to-t from-emerald-500 to-teal-300 jump-bar" style="animation-delay: 0.4s;"></div>
-                <span class="text-[10px] font-mono text-slate-700 font-bold mt-1">40</span>
-              </div>
-              <div class="flex flex-col items-center flex-1">
-                <div class="w-3.5 h-20 rounded-t bg-gradient-to-t from-blue-600 to-sky-400 jump-bar" style="animation-delay: 0.6s;"></div>
-                <span class="text-[10px] font-mono text-slate-700 font-bold mt-1">41</span>
-              </div>
-              <div class="flex flex-col items-center flex-1">
-                <div class="w-3.5 h-16 rounded-t bg-gradient-to-t from-emerald-500 to-teal-300 jump-bar" style="animation-delay: 0.8s;"></div>
-                <span class="text-[10px] font-mono text-slate-700 font-bold mt-1">42</span>
-              </div>
-              <div class="flex flex-col items-center flex-1">
-                <div class="w-3.5 h-11 rounded-t bg-gradient-to-t from-sky-500 to-blue-400 jump-bar" style="animation-delay: 1.0s;"></div>
-                <span class="text-[10px] font-mono text-slate-500 mt-1">43</span>
-              </div>
-              <div class="flex flex-col items-center flex-1">
-                <div class="w-3.5 h-7 rounded-t bg-gradient-to-t from-sky-400 to-cyan-300 jump-bar" style="animation-delay: 1.2s;"></div>
-                <span class="text-[10px] font-mono text-slate-500 mt-1">44</span>
-              </div>
-              <svg viewBox="0 0 280 80" class="absolute inset-x-0 top-0 h-20 w-full pointer-events-none" preserveAspectRatio="none">
-                <polyline points="20,56 60,42 100,26 140,14 180,26 220,44 260,58" fill="none" stroke="#0284c7" stroke-width="2" class="tech-pulse-line" />
+            <!-- 3D 等距立体柱状图 + 趋势折线矢量图 -->
+            <div class="mt-2.5 relative h-32 w-full">
+              <svg viewBox="0 0 320 120" class="w-full h-full overflow-visible" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <linearGradient id="bar-front-sky" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#38bdf8" />
+                    <stop offset="100%" stop-color="#0284c7" />
+                  </linearGradient>
+                  <linearGradient id="bar-front-indigo" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#60a5fa" />
+                    <stop offset="100%" stop-color="#4f46e5" />
+                  </linearGradient>
+                </defs>
+                <!-- 3D 透视底座网格线 -->
+                <line x1="12" y1="104" x2="308" y2="104" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="3 3" />
+                <line x1="20" y1="78" x2="300" y2="78" stroke="#e2e8f0" stroke-width="0.8" stroke-dasharray="3 3" />
+                <line x1="28" y1="52" x2="292" y2="52" stroke="#e2e8f0" stroke-width="0.8" stroke-dasharray="3 3" />
+
+                <!-- 3D 立体柱 1 -->
+                <g>
+                  <rect x="26" y="64" width="16" height="40" rx="2" fill="url(#bar-front-sky)" />
+                  <polygon points="26,64 33,58 49,58 42,64" fill="#7dd3fc" />
+                  <polygon points="42,64 49,58 49,98 42,104" fill="#0369a1" opacity="0.85" />
+                </g>
+                <!-- 3D 立体柱 2 -->
+                <g>
+                  <rect x="64" y="42" width="16" height="62" rx="2" fill="url(#bar-front-indigo)" />
+                  <polygon points="64,42 71,36 87,36 80,42" fill="#93c5fd" />
+                  <polygon points="80,42 87,36 87,98 80,104" fill="#3730a3" opacity="0.85" />
+                </g>
+                <!-- 3D 立体柱 3 -->
+                <g>
+                  <rect x="102" y="54" width="16" height="50" rx="2" fill="url(#bar-front-sky)" />
+                  <polygon points="102,54 109,48 125,48 118,54" fill="#7dd3fc" />
+                  <polygon points="118,54 125,48 125,98 118,104" fill="#0369a1" opacity="0.85" />
+                </g>
+                <!-- 3D 立体柱 4 (主峰) -->
+                <g>
+                  <rect x="140" y="24" width="18" height="80" rx="2" fill="url(#bar-front-indigo)" />
+                  <polygon points="140,24 148,17 166,17 158,24" fill="#bae6fd" />
+                  <polygon points="158,24 166,17 166,97 158,104" fill="#312e81" opacity="0.88" />
+                </g>
+                <!-- 3D 立体柱 5 -->
+                <g>
+                  <rect x="180" y="48" width="16" height="56" rx="2" fill="url(#bar-front-sky)" />
+                  <polygon points="180,48 187,42 203,42 196,48" fill="#7dd3fc" />
+                  <polygon points="196,48 203,42 203,98 196,104" fill="#0369a1" opacity="0.85" />
+                </g>
+                <!-- 3D 立体柱 6 -->
+                <g>
+                  <rect x="218" y="34" width="16" height="70" rx="2" fill="url(#bar-front-indigo)" />
+                  <polygon points="218,34 225,28 241,28 234,34" fill="#93c5fd" />
+                  <polygon points="234,34 241,28 241,98 234,104" fill="#3730a3" opacity="0.85" />
+                </g>
+                <!-- 3D 立体柱 7 -->
+                <g>
+                  <rect x="256" y="58" width="16" height="46" rx="2" fill="url(#bar-front-sky)" />
+                  <polygon points="256,58 263,52 279,52 272,58" fill="#7dd3fc" />
+                  <polygon points="272,58 279,52 279,98 272,104" fill="#0369a1" opacity="0.85" />
+                </g>
+
+                <!-- 悬浮动态脉冲趋势线 -->
+                <polyline points="37,54 75,32 113,44 152,14 191,38 229,24 267,48" fill="none" stroke="#0284c7" stroke-width="2" class="tech-pulse-line" />
+                <circle cx="37" cy="54" r="3" fill="#ffffff" stroke="#0284c7" stroke-width="2" />
+                <circle cx="75" cy="32" r="3" fill="#ffffff" stroke="#4f46e5" stroke-width="2" />
+                <circle cx="113" cy="44" r="3" fill="#ffffff" stroke="#0284c7" stroke-width="2" />
+                <circle cx="152" cy="14" r="4" fill="#0ea5e9" stroke="#ffffff" stroke-width="1.5" />
+                <circle cx="191" cy="38" r="3" fill="#ffffff" stroke="#0284c7" stroke-width="2" />
+                <circle cx="229" cy="24" r="3" fill="#ffffff" stroke="#4f46e5" stroke-width="2" />
+                <circle cx="267" cy="48" r="3" fill="#ffffff" stroke="#0284c7" stroke-width="2" />
               </svg>
             </div>
 
-            <!-- 补单闭环三步流程 -->
-            <div class="grid grid-cols-3 gap-2 pt-2.5 text-center">
-              <div class="px-1.5 py-1.5 rounded-lg bg-sky-50/70 border border-sky-100">
-                <div class="text-[10px] text-sky-600 font-semibold">① 销量锚定</div>
-                <div class="text-[11px] font-bold text-slate-700 mt-0.5">全渠道占比</div>
+            <!-- 3 张带矢量图标的 3D 悬浮功能特性卡 -->
+            <div class="grid grid-cols-3 gap-2.5 pt-2.5 text-center">
+              <div class="login-3d-subcard px-2 py-2 rounded-xl bg-gradient-to-b from-white to-sky-50/70 border border-sky-100 flex flex-col items-center">
+                <div class="w-7 h-7 rounded-lg bg-sky-100/80 text-sky-600 flex items-center justify-center mb-1">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                    <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                    <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                    <path d="M14 17.5h7M17.5 14v7" />
+                  </svg>
+                </div>
+                <div class="text-[10px] text-slate-400">智能配码</div>
+                <div class="text-[11px] font-bold text-slate-700">最小库销差</div>
               </div>
-              <div class="px-1.5 py-1.5 rounded-lg bg-emerald-50/70 border border-emerald-100">
-                <div class="text-[10px] text-emerald-600 font-semibold">② 缺口收敛</div>
-                <div class="text-[11px] font-bold text-slate-700 mt-0.5">最小库销差</div>
+              <div class="login-3d-subcard px-2 py-2 rounded-xl bg-gradient-to-b from-white to-indigo-50/70 border border-indigo-100 flex flex-col items-center">
+                <div class="w-7 h-7 rounded-lg bg-indigo-100/80 text-indigo-600 flex items-center justify-center mb-1">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="4" />
+                    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+                  </svg>
+                </div>
+                <div class="text-[10px] text-slate-400">季节矩阵</div>
+                <div class="text-[11px] font-bold text-slate-700">双季智能匹配</div>
               </div>
-              <div class="px-1.5 py-1.5 rounded-lg bg-indigo-50/70 border border-indigo-100">
-                <div class="text-[10px] text-indigo-600 font-semibold">③ 一键配码</div>
-                <div class="text-[11px] font-bold text-slate-700 mt-0.5">颜色/尺码联动</div>
+              <div class="login-3d-subcard px-2 py-2 rounded-xl bg-gradient-to-b from-white to-cyan-50/70 border border-cyan-100 flex flex-col items-center">
+                <div class="w-7 h-7 rounded-lg bg-cyan-100/80 text-cyan-600 flex items-center justify-center mb-1">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+                  </svg>
+                </div>
+                <div class="text-[10px] text-slate-400">80万行引擎</div>
+                <div class="text-[11px] font-bold text-slate-700">秒级流式聚合</div>
               </div>
             </div>
           </div>
 
-          <div class="flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-200/70 pt-3">
-            <span><i class="fa-solid fa-shield-halved text-emerald-600 mr-1"></i>多表本地安全聚合 · 12期存档</span>
-            <span class="font-mono text-sky-700/80">SMART REPLENISH</span>
+          <div class="flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-200/70 pt-3 relative z-10">
+            <span class="inline-flex items-center space-x-1.5">
+              <svg class="w-3.5 h-3.5 text-sky-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                <path d="M9 12l2 2 4-4" />
+              </svg>
+              <span>本地离线加密运算</span>
+            </span>
+            <span class="font-mono text-sky-700/85 font-semibold">V3.5 · 3D QUANT BI</span>
           </div>
         </div>
 
-        <!-- 右侧：3D 立体登录表单区 -->
-        <div class="md:col-span-6 p-8 md:p-10 flex flex-col justify-center bg-white/95 login-3d-layer">
-          <div class="flex items-center space-x-3 mb-6">
-            <div class="flex h-12 w-12 items-center justify-center rounded-xl border border-sky-200 bg-gradient-to-br from-sky-50 to-emerald-50 text-sky-600 text-xl shadow-[0_6px_16px_-4px_rgba(14,165,233,0.25)]">
-              <i class="fa-solid fa-cubes"></i>
+        <!-- 右侧：3D 立体控制台登录表单区 -->
+        <div class="md:col-span-6 p-8 md:p-10 flex flex-col justify-center bg-gradient-to-b from-white/95 to-slate-50/90 relative z-30">
+          <div class="flex items-center space-x-3.5 mb-7">
+            <div class="flex h-13 w-13 items-center justify-center rounded-2xl border border-sky-200 bg-gradient-to-br from-sky-50 via-white to-indigo-100/80 text-sky-600 shadow-[0_10px_22px_-6px_rgba(14,165,233,0.32),inset_0_1px_1px_rgba(255,255,255,1)]">
+              <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M12 2L20 6.5V17.5L12 22L4 17.5V6.5L12 2Z" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.8" stroke-linejoin="round" />
+                <path d="M12 22V12M12 12L20 6.5M12 12L4 6.5" stroke="#4f46e5" stroke-width="1.6" stroke-linejoin="round" />
+                <circle cx="12" cy="12" r="2" fill="#0284c7" />
+              </svg>
             </div>
             <div>
-              <h3 class="text-lg font-bold text-slate-900">工作台账号登录</h3>
-              <p class="text-[11px] text-slate-400 tracking-wider uppercase">SIZE-MATRIX REPLENISHMENT SYSTEM</p>
+              <h3 class="text-lg font-extrabold text-slate-900 tracking-tight">工作台账号登录</h3>
+              <p class="text-[11px] text-slate-400 tracking-wider uppercase font-mono">SKU COLOR &amp; SIZE ANALYTICS</p>
             </div>
           </div>
           <form id="login-form" class="space-y-4">
             <div>
-              <label for="login-account" class="mb-1.5 block text-xs font-semibold text-slate-600 uppercase tracking-wide">登录账号</label>
-              <select id="login-account" class="w-full rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-3 text-sm text-slate-800 shadow-[inset_0_2px_4px_rgba(15,23,42,0.04)] outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-100">
-                <option value="10086">10086 (管理员账号)</option>
+              <label for="login-account" class="mb-1.5 flex items-center space-x-1.5 text-xs font-semibold text-slate-600 uppercase tracking-wide">
+                <svg class="w-3.5 h-3.5 text-sky-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                  <circle cx="12" cy="7" r="4" />
+                </svg>
+                <span>登录账号</span>
+              </label>
+              <select id="login-account" class="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-800 shadow-[0_3px_8px_-3px_rgba(15,23,42,0.06),inset_0_2px_4px_rgba(15,23,42,0.03)] outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100">
+                <option value="10086">10086 (管理员)</option>
                 <option value="Test-1">Test-1</option>
               </select>
             </div>
             <div>
-              <label for="login-password" class="mb-1.5 block text-xs font-semibold text-slate-600 uppercase tracking-wide">登录密码</label>
-              <input id="login-password" type="password" autocomplete="current-password" placeholder="请输入登录密码" class="w-full rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-3 text-sm text-slate-800 shadow-[inset_0_2px_4px_rgba(15,23,42,0.04)] outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-100" required />
+              <label for="login-password" class="mb-1.5 flex items-center space-x-1.5 text-xs font-semibold text-slate-600 uppercase tracking-wide">
+                <svg class="w-3.5 h-3.5 text-indigo-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </svg>
+                <span>登录密码</span>
+              </label>
+              <input id="login-password" type="password" autocomplete="current-password" placeholder="请输入登录密码" class="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 shadow-[0_3px_8px_-3px_rgba(15,23,42,0.06),inset_0_2px_4px_rgba(15,23,42,0.03)] outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100" required />
             </div>
             <p id="login-error" class="hidden text-xs text-rose-500 font-medium">账号或密码不正确，请重新输入。</p>
-            <button type="submit" class="w-full rounded-xl bg-gradient-to-r from-sky-500 via-blue-600 to-emerald-500 py-3 text-sm font-semibold text-white shadow-[0_10px_24px_-6px_rgba(14,165,233,0.45),inset_0_1px_1px_rgba(255,255,255,0.4)] transition transform hover:-translate-y-0.5 hover:shadow-[0_14px_28px_-6px_rgba(14,165,233,0.55)] active:translate-y-0">登 录 系 统</button>
+            <button type="submit" class="btn-3d-tech w-full rounded-xl bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-600 py-3 text-sm font-bold text-white flex items-center justify-center space-x-2 cursor-pointer">
+              <span>登 录 系 统</span>
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M5 12h14M13 5l7 7-7 7" />
+              </svg>
+            </button>
           </form>
-          <p class="mt-6 text-center text-[11px] text-slate-400">数据仅在当前浏览器本地安全处理，无外网传输</p>
+          <div class="mt-6 flex items-center justify-center space-x-1.5 text-[11px] text-slate-400">
+            <svg class="w-3.5 h-3.5 text-emerald-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            </svg>
+            <span>数据仅在当前浏览器本地安全处理，无外网传输</span>
+          </div>
         </div>
       </div>
     </div>
@@ -563,7 +742,7 @@
       </div>
       <div>
         <h1 class="text-base font-bold text-gray-900 leading-tight">商品智能化配码补单系统</h1>
-        <p class="text-[11px] text-gray-500">基于统一货号的多表秒级聚合引擎 (支持50万+行大数据分析)</p>
+        <p class="text-[11px] text-gray-500">基于统一货号的多表秒级聚合引擎 (支持80万行以内超快流式加载与大数据分析)</p>
       </div>
     </div>
     
@@ -613,19 +792,74 @@
         <span>导出Excel</span>
       </button>
 
-      <!-- 管理员账号管理按钮 (仅管理员账号可见) -->
-      <button id="btn-manage-accounts" type="button" onclick="openAccountManagerModal()" class="hidden px-3 py-1.5 bg-sky-50 border border-sky-300 hover:bg-sky-100 text-sky-700 rounded text-xs font-medium flex items-center space-x-1.5 shadow-xs transition cursor-pointer" title="管理员权限：查看与自定义新增管理账号">
-        <i class="fa-solid fa-user-shield text-sky-600"></i>
+      <!-- 管理员专属：自定义新增/管理账号按钮 (仅 10086 或管理员可见) -->
+      <button id="btn-account-mgmt" type="button" onclick="openAccountMgmtModal()" class="hidden px-3 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded text-xs font-medium flex items-center space-x-1.5 shadow-sm transition cursor-pointer" title="管理员权限：自定义新增与管理系统账号">
+        <i class="fa-solid fa-user-shield"></i>
         <span>账号管理</span>
       </button>
 
       <!-- 退出账号按钮 -->
       <button id="btn-logout" class="px-3 py-1.5 bg-white border border-gray-300 hover:bg-rose-50 hover:border-rose-300 hover:text-rose-600 text-gray-700 rounded text-xs font-medium flex items-center space-x-1.5 transition" title="安全退出当前登录账号">
         <i class="fa-solid fa-right-from-bracket"></i>
-        <span>退出账号</span>
+        <span id="current-account-badge">退出账号</span>
       </button>
     </div>
   </header>
+
+  <!-- 管理员专属：自定义新增/管理账号模态弹窗 -->
+  <div id="modal-account-mgmt" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 hidden" onclick="closeAccountMgmtModal()">
+    <div class="relative bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200" onclick="event.stopPropagation()">
+      <div class="px-6 py-4 border-b border-slate-200 bg-gradient-to-r from-violet-50 via-white to-sky-50 flex items-center justify-between">
+        <div class="flex items-center space-x-2.5">
+          <div class="w-8 h-8 rounded-lg bg-violet-600 text-white flex items-center justify-center text-sm shadow-sm">
+            <i class="fa-solid fa-user-gear"></i>
+          </div>
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">系统账号与权限管理</h3>
+            <p class="text-[11px] text-slate-500">当前管理员：10086（支持自定义新增普通账号或管理员账号）</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeAccountMgmtModal()" class="w-8 h-8 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition">
+          <i class="fa-solid fa-xmark text-base"></i>
+        </button>
+      </div>
+      <div class="p-6 space-y-5 text-xs">
+        <form id="form-add-account" class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+          <div class="font-bold text-slate-800 flex items-center space-x-1.5">
+            <i class="fa-solid fa-user-plus text-violet-600"></i>
+            <span>自定义新增账号</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="new-acc-name" class="block text-[11px] font-semibold text-slate-600 mb-1">账号名称</label>
+              <input id="new-acc-name" type="text" placeholder="例如: Test-2 或工号" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-violet-500" required />
+            </div>
+            <div>
+              <label for="new-acc-pwd" class="block text-[11px] font-semibold text-slate-600 mb-1">登录密码</label>
+              <input id="new-acc-pwd" type="text" placeholder="设置登录密码" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-violet-500" required />
+            </div>
+          </div>
+          <div class="flex items-center justify-between pt-1">
+            <label class="inline-flex items-center space-x-2 cursor-pointer select-none">
+              <input id="new-acc-role" type="checkbox" class="rounded border-slate-300 text-violet-600 focus:ring-violet-500" />
+              <span class="text-xs text-slate-700 font-medium">设为管理员账号（拥有新增与管理账号权限）</span>
+            </label>
+            <button type="submit" class="px-4 py-2 bg-violet-600 hover:bg-violet-700 text-white font-semibold rounded-lg shadow-xs transition cursor-pointer">
+              <i class="fa-solid fa-plus mr-1"></i>保存账号
+            </button>
+          </div>
+        </form>
+
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <span class="font-bold text-slate-800">当前系统账号列表</span>
+            <span class="text-[11px] text-slate-400">新增或修改后自动同步至登录页下拉框</span>
+          </div>
+          <div id="account-mgmt-list" class="divide-y divide-slate-100 border border-slate-200 rounded-xl max-h-56 overflow-y-auto bg-white"></div>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- 示例模板与数据导入端口模态弹窗 -->
   <div id="modal-import-hub" class="fixed inset-0 bg-gray-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden" onclick="closeImportHubModal()">
@@ -728,7 +962,7 @@
                 </div>
                 <div class="text-[10px] text-gray-400 mb-1.5">Sheet名称含: 商品资料 / 商品 / 资料</div>
                 <p class="text-gray-600 leading-relaxed font-mono text-[10.5px]">
-                  <strong>标准字段：</strong>货号、图片链接、年份、季节、二级类目、四级类目、货品状态、统一货号、是否同款
+                  <strong>标准字段：</strong>货号、图片链接、年份、季节、二级类目、四级类目、货品状态、统一货号、是否同款、统一货号设计号
                 </p>
               </div>
               <div class="mt-2 text-[10px] text-amber-700 bg-amber-50 p-1.5 rounded">
@@ -1053,7 +1287,7 @@
             <span>水平横向打印</span>
           </button>
         </div>
-        <h2 class="text-base font-bold text-gray-900 tracking-wide text-center">【TOPN款颜色库销占比】</h2>
+        <h2 class="text-base font-bold text-gray-900 tracking-wide text-center">【TOPN款颜色库销占比】-春夏款销售日期选3-8月，秋冬款销售日期选9-2月</h2>
         <div class="text-xs text-gray-500 flex items-center justify-end space-x-3">
           <span class="flex items-center"><span class="w-2.5 h-2.5 rounded bg-amber-200 border border-amber-400 mr-1"></span>售罄率&lt;30%</span>
           <span class="flex items-center"><span class="w-2.5 h-2.5 rounded bg-rose-200 border border-rose-400 mr-1"></span>低周转-低售罄</span>
@@ -1365,65 +1599,6 @@
     </div>
   </div>
 
-  <!-- 管理员账号管理弹窗 (仅管理员账号 10086 可用) -->
-  <div id="modal-account-manager" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 hidden" onclick="closeAccountManagerModal()">
-    <div class="relative bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200" onclick="event.stopPropagation()">
-      <div class="px-6 py-4 border-b border-slate-200 bg-gradient-to-r from-sky-50 via-white to-slate-50 flex items-center justify-between">
-        <div class="flex items-center space-x-2.5">
-          <div class="w-8 h-8 rounded-lg bg-sky-600 text-white flex items-center justify-center text-sm shadow-xs">
-            <i class="fa-solid fa-user-shield"></i>
-          </div>
-          <div>
-            <h3 class="text-sm font-bold text-slate-900">管理员账号管理中心</h3>
-            <p class="text-[11px] text-slate-500">当前登录：<span id="am-current-user" class="font-bold text-sky-700">10086</span>（支持自定义新增管理账号）</p>
-          </div>
-        </div>
-        <button type="button" onclick="closeAccountManagerModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 flex items-center justify-center transition">
-          <i class="fa-solid fa-xmark"></i>
-        </button>
-      </div>
-
-      <div class="p-5 space-y-5 text-xs">
-        <!-- 新增账号表单 -->
-        <form id="form-add-account" class="rounded-xl border border-sky-200 bg-sky-50/40 p-4 space-y-3">
-          <div class="font-bold text-slate-800 flex items-center space-x-1.5">
-            <i class="fa-solid fa-user-plus text-sky-600"></i>
-            <span>自定义新增账号</span>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <div>
-              <label class="block text-[11px] text-slate-600 font-medium mb-1">账号名称</label>
-              <input id="am-new-username" type="text" placeholder="如：admin2" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs bg-white outline-none focus:border-sky-500" required />
-            </div>
-            <div>
-              <label class="block text-[11px] text-slate-600 font-medium mb-1">登录密码</label>
-              <input id="am-new-password" type="text" placeholder="设置登录密码" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs bg-white outline-none focus:border-sky-500" required />
-            </div>
-            <div>
-              <label class="block text-[11px] text-slate-600 font-medium mb-1">账号权限</label>
-              <select id="am-new-role" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs bg-white outline-none focus:border-sky-500">
-                <option value="admin">管理员账号</option>
-                <option value="user">普通账号</option>
-              </select>
-            </div>
-          </div>
-          <div class="flex justify-end">
-            <button type="submit" class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold text-xs shadow-xs transition flex items-center space-x-1.5">
-              <i class="fa-solid fa-plus"></i>
-              <span>确认新增账号</span>
-            </button>
-          </div>
-        </form>
-
-        <!-- 已有账号列表 -->
-        <div>
-          <div class="font-bold text-slate-800 mb-2">系统账号列表</div>
-          <div id="am-account-list" class="border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-56 overflow-y-auto bg-white"></div>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <!-- 图片大图预览浮层 -->
   <div id="image-modal" class="fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4 hidden" onclick="closeImageModal()">
     <div class="relative bg-white p-2 rounded-xl shadow-2xl max-w-lg w-full flex flex-col items-center" onclick="event.stopPropagation()">
@@ -1453,118 +1628,151 @@
   <script>
     const SIZES_STANDARD = ['35', '36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46', '47'];
 
-    const ACCOUNTS_STORAGE_KEY = 'SMART_REPLENISH_ACCOUNTS_V1';
+    const ACCOUNTS_STORAGE_KEY = 'SMART_REPLENISH_ACCOUNTS_V2';
     const DEFAULT_ACCOUNTS = {
-      '10086': { password: '202788', role: 'admin' },
-      'Test-1': { password: '123456', role: 'user' }
+      '10086': { password: '202788', isAdmin: true, builtIn: true },
+      'Test-1': { password: '123456', isAdmin: false, builtIn: true }
     };
-    let ACCOUNTS_STORE = {};
-    let CURRENT_LOGGED_IN_USER = null;
+    const ACCOUNT_PASSWORDS = {};
+    const ACCOUNT_ROLES = {};
+    let CURRENT_LOGGED_ACCOUNT = '';
 
     function loadAccountsStore() {
-      const merged = {};
-      Object.entries(DEFAULT_ACCOUNTS).forEach(([k, v]) => {
-        merged[k] = { ...v };
+      Object.keys(ACCOUNT_PASSWORDS).forEach(k => delete ACCOUNT_PASSWORDS[k]);
+      Object.keys(ACCOUNT_ROLES).forEach(k => delete ACCOUNT_ROLES[k]);
+      Object.entries(DEFAULT_ACCOUNTS).forEach(([acc, info]) => {
+        ACCOUNT_PASSWORDS[acc] = info.password;
+        ACCOUNT_ROLES[acc] = { isAdmin: Boolean(info.isAdmin), builtIn: true };
       });
       try {
         const raw = localStorage.getItem(ACCOUNTS_STORAGE_KEY);
         if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === 'object') {
-            Object.entries(parsed).forEach(([k, v]) => {
-              if (v && typeof v.password === 'string') {
-                merged[k] = { password: v.password, role: v.role === 'admin' ? 'admin' : 'user' };
-              }
+          const customObj = JSON.parse(raw);
+          if (customObj && typeof customObj === 'object') {
+            Object.entries(customObj).forEach(([acc, info]) => {
+              if (!acc || !info || !info.password) return;
+              // 仅允许自定义新增或更新账号，严格剔除历史旧账号 14599 / 095男鞋 / 10211
+              if (['14599', '095男鞋', '10211'].includes(acc)) return;
+              ACCOUNT_PASSWORDS[acc] = String(info.password);
+              ACCOUNT_ROLES[acc] = {
+                isAdmin: acc === '10086' ? true : Boolean(info.isAdmin),
+                builtIn: acc === '10086' || acc === 'Test-1'
+              };
             });
           }
         }
       } catch (e) {
-        // ignore storage errors in sandbox
+        // ignore storage errors
       }
-      // 强制确保内置 10086 与 Test-1 凭证准确可用
-      merged['10086'] = { ...DEFAULT_ACCOUNTS['10086'] };
-      merged['Test-1'] = { ...DEFAULT_ACCOUNTS['Test-1'] };
-      ACCOUNTS_STORE = merged;
-      return ACCOUNTS_STORE;
+      refreshLoginAccountSelect();
     }
 
-    function persistAccountsStore() {
+    function saveCustomAccountsStore() {
       try {
-        localStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(ACCOUNTS_STORE));
+        const toSave = {};
+        Object.keys(ACCOUNT_PASSWORDS).forEach(acc => {
+          toSave[acc] = {
+            password: ACCOUNT_PASSWORDS[acc],
+            isAdmin: Boolean(ACCOUNT_ROLES[acc] && ACCOUNT_ROLES[acc].isAdmin)
+          };
+        });
+        localStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(toSave));
       } catch (e) {
         // ignore storage errors
       }
-      refreshLoginAccountDropdown();
     }
 
-    function refreshLoginAccountDropdown() {
+    function refreshLoginAccountSelect() {
       const sel = document.getElementById('login-account');
       if (!sel) return;
-      const prevVal = sel.value;
-      sel.innerHTML = '';
-      Object.entries(ACCOUNTS_STORE).forEach(([name, info]) => {
-        const opt = document.createElement('option');
-        opt.value = name;
-        opt.textContent = info.role === 'admin' ? `${name} (管理员账号)` : name;
-        sel.appendChild(opt);
-      });
-      if (prevVal && ACCOUNTS_STORE[prevVal]) sel.value = prevVal;
+      const prev = sel.value;
+      const accounts = Object.keys(ACCOUNT_PASSWORDS);
+      sel.innerHTML = accounts.map(acc => {
+        const isAdm = ACCOUNT_ROLES[acc] && ACCOUNT_ROLES[acc].isAdmin;
+        return `<option value="${acc}">${acc}${isAdm ? ' (管理员)' : ''}</option>`;
+      }).join('');
+      if (prev && ACCOUNT_PASSWORDS[prev]) {
+        sel.value = prev;
+      }
     }
 
-    function openAccountManagerModal() {
-      const userInfo = CURRENT_LOGGED_IN_USER ? ACCOUNTS_STORE[CURRENT_LOGGED_IN_USER] : null;
-      if (!userInfo || userInfo.role !== 'admin') {
-        showToast('仅管理员账号支持新增与管理账号', true);
+    function openAccountMgmtModal() {
+      if (!CURRENT_LOGGED_ACCOUNT || !(ACCOUNT_ROLES[CURRENT_LOGGED_ACCOUNT] && ACCOUNT_ROLES[CURRENT_LOGGED_ACCOUNT].isAdmin)) {
+        showToast('仅管理员账号(10086)可管理与新增账号', true);
         return;
       }
-      const curEl = document.getElementById('am-current-user');
-      if (curEl) curEl.innerText = CURRENT_LOGGED_IN_USER;
-      renderAccountManagerList();
-      document.getElementById('modal-account-manager').classList.remove('hidden');
+      renderAccountMgmtList();
+      document.getElementById('modal-account-mgmt').classList.remove('hidden');
     }
 
-    function closeAccountManagerModal() {
-      const modal = document.getElementById('modal-account-manager');
-      if (modal) modal.classList.add('hidden');
+    function closeAccountMgmtModal() {
+      const m = document.getElementById('modal-account-mgmt');
+      if (m) m.classList.add('hidden');
     }
 
-    function renderAccountManagerList() {
-      const listEl = document.getElementById('am-account-list');
-      if (!listEl) return;
-      listEl.innerHTML = Object.entries(ACCOUNTS_STORE).map(([name, info]) => {
-        const isBuiltin = name === '10086' || name === 'Test-1';
-        const roleBadge = info.role === 'admin'
-          ? '<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 font-semibold text-[10px]">管理员</span>'
-          : '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium text-[10px]">普通账号</span>';
-        const delBtn = isBuiltin
-          ? '<span class="text-[10px] text-slate-400">系统内置</span>'
-          : `<button type="button" onclick="deleteCustomAccount('${name}')" class="px-2 py-0.5 rounded border border-rose-200 text-rose-600 hover:bg-rose-50 text-[10px] font-medium transition">删除</button>`;
+    function deleteCustomAccount(acc) {
+      if (acc === '10086') {
+        showToast('系统主管理员账号 10086 不可删除', true);
+        return;
+      }
+      if (acc === CURRENT_LOGGED_ACCOUNT) {
+        showToast('不可删除当前正在登录的账号', true);
+        return;
+      }
+      delete ACCOUNT_PASSWORDS[acc];
+      delete ACCOUNT_ROLES[acc];
+      saveCustomAccountsStore();
+      refreshLoginAccountSelect();
+      renderAccountMgmtList();
+      showToast(`已移除账号：${acc}`);
+    }
+
+    function renderAccountMgmtList() {
+      const box = document.getElementById('account-mgmt-list');
+      if (!box) return;
+      const accounts = Object.keys(ACCOUNT_PASSWORDS);
+      box.innerHTML = accounts.map(acc => {
+        const roleInfo = ACCOUNT_ROLES[acc] || {};
+        const isAdm = Boolean(roleInfo.isAdmin);
+        const canDelete = acc !== '10086' && acc !== CURRENT_LOGGED_ACCOUNT;
         return `
-          <div class="px-3.5 py-2.5 flex items-center justify-between gap-2">
-            <div class="flex items-center space-x-2">
-              <span class="font-bold text-slate-800 font-mono">${name}</span>
-              ${roleBadge}
+          <div class="px-4 py-2.5 flex items-center justify-between hover:bg-slate-50 transition">
+            <div class="flex items-center space-x-2.5">
+              <span class="w-7 h-7 rounded-lg ${isAdm ? 'bg-violet-100 text-violet-700' : 'bg-sky-100 text-sky-700'} flex items-center justify-center font-bold text-xs">
+                <i class="fa-solid ${isAdm ? 'fa-user-shield' : 'fa-user'}"></i>
+              </span>
+              <div>
+                <div class="flex items-center space-x-1.5">
+                  <span class="font-bold text-slate-800 font-mono">${acc}</span>
+                  <span class="px-1.5 py-0.2 rounded text-[10px] font-semibold ${isAdm ? 'bg-violet-50 text-violet-700 border border-violet-200' : 'bg-slate-100 text-slate-600'}">${isAdm ? '管理员' : '普通账号'}</span>
+                </div>
+                <div class="text-[11px] text-slate-400 font-mono">密码: ${ACCOUNT_PASSWORDS[acc]}</div>
+              </div>
             </div>
-            <div class="flex items-center space-x-3">
-              <span class="text-[11px] text-slate-400 font-mono">密码: ${info.password}</span>
-              ${delBtn}
+            <div class="flex items-center space-x-2">
+              <button type="button" onclick="fillAccountToEdit('${acc}')" class="px-2 py-1 rounded border border-slate-200 hover:border-violet-300 text-slate-600 hover:text-violet-700 text-[11px] transition cursor-pointer">修改密码/权限</button>
+              ${canDelete ? `<button type="button" onclick="deleteCustomAccount('${acc}')" class="px-2 py-1 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 text-[11px] transition cursor-pointer">删除</button>` : ''}
             </div>
           </div>
         `;
       }).join('');
     }
 
-    function deleteCustomAccount(name) {
-      if (name === '10086' || name === 'Test-1') return;
-      delete ACCOUNTS_STORE[name];
-      persistAccountsStore();
-      renderAccountManagerList();
-      showToast(`已删除自定义账号：${name}`);
+    function fillAccountToEdit(acc) {
+      const nameInput = document.getElementById('new-acc-name');
+      const pwdInput = document.getElementById('new-acc-pwd');
+      const roleInput = document.getElementById('new-acc-role');
+      if (!nameInput || !pwdInput || !roleInput) return;
+      nameInput.value = acc;
+      pwdInput.value = ACCOUNT_PASSWORDS[acc] || '';
+      roleInput.checked = Boolean(ACCOUNT_ROLES[acc] && ACCOUNT_ROLES[acc].isAdmin);
+      pwdInput.focus();
     }
 
-    window.openAccountManagerModal = openAccountManagerModal;
-    window.closeAccountManagerModal = closeAccountManagerModal;
+    window.openAccountMgmtModal = openAccountMgmtModal;
+    window.closeAccountMgmtModal = closeAccountMgmtModal;
     window.deleteCustomAccount = deleteCustomAccount;
+    window.fillAccountToEdit = fillAccountToEdit;
 
     const STORE = {
       products: new Map(),
@@ -1646,8 +1854,64 @@
       showToast(`已重置货号 ${uCode} 的销售日期为全局日期区间`);
     }
 
+    function getDaysInFeb(year) {
+      const y = Number(year) || 2026;
+      return ((y % 4 === 0 && y % 100 !== 0) || (y % 400 === 0)) ? 29 : 28;
+    }
+
+    function getSeasonalDateRange(p) {
+      const season = (p && p.season) ? String(p.season).trim() : '';
+      if (!season || season.includes('四季')) return null;
+      const isSpringSummer = /春|夏/.test(season);
+      const isAutumnWinter = /秋|冬/.test(season);
+      if (!isSpringSummer && !isAutumnWinter) return null;
+
+      const fallbackYear = (STORE.detectedMaxDate && STORE.detectedMaxDate.length >= 4)
+        ? parseInt(STORE.detectedMaxDate.substring(0, 4), 10)
+        : (FILTERS.dateEnd && FILTERS.dateEnd.length >= 4 ? parseInt(FILTERS.dateEnd.substring(0, 4), 10) : new Date().getFullYear());
+      const prodYear = (p && p.year && /^\d{4}$/.test(String(p.year).trim()))
+        ? parseInt(String(p.year).trim(), 10)
+        : fallbackYear;
+
+      if (isSpringSummer) {
+        return {
+          start: `${prodYear}-03-01`,
+          end: `${prodYear}-08-31`,
+          label: '春夏3-8月'
+        };
+      }
+
+      const minD = STORE.detectedMinDate || FILTERS.dateStart || '';
+      const maxD = STORE.detectedMaxDate || FILTERS.dateEnd || '';
+      const candA = { start: `${prodYear - 1}-09-01`, end: `${prodYear}-02-${getDaysInFeb(prodYear)}`, label: '秋冬9-2月' };
+      const candB = { start: `${prodYear}-09-01`, end: `${prodYear + 1}-02-${getDaysInFeb(prodYear + 1)}`, label: '秋冬9-2月' };
+      const overlapA = (!minD || candA.end >= minD) && (!maxD || candA.start <= maxD);
+      const overlapB = (!minD || candB.end >= minD) && (!maxD || candB.start <= maxD);
+      if (overlapA && !overlapB) return candA;
+      return candB;
+    }
+
+    function applySeasonalDateDefaults() {
+      STORE.products.forEach((p, uCode) => {
+        const range = getSeasonalDateRange(p);
+        if (range && !ARTICLE_DATE_FILTERS.has(uCode)) {
+          ARTICLE_DATE_FILTERS.set(uCode, { start: range.start, end: range.end });
+        }
+      });
+    }
+
+    function applySingleSeasonalDate(uCode) {
+      const p = STORE.products.get(uCode);
+      const range = getSeasonalDateRange(p);
+      if (!range) return;
+      ARTICLE_DATE_FILTERS.set(uCode, { start: range.start, end: range.end });
+      renderAll(true);
+      showToast(`已将 ${uCode}（${p.season}）销售日期设为${range.label}：${range.start} 至 ${range.end}`);
+    }
+
     window.setArticleDateFilter = setArticleDateFilter;
     window.resetArticleDateFilter = resetArticleDateFilter;
+    window.applySingleSeasonalDate = applySingleSeasonalDate;
 
     // 补单分配状态以货号/颜色为键保存，筛选、翻页和重新渲染时不会丢失。
     const REPLENISH_STATE = new Map();
@@ -1767,6 +2031,11 @@
     function getArticleReplenishmentChannel(uCode) {
       const ch = STORE.replenishmentChannelMap && STORE.replenishmentChannelMap.get(uCode);
       return ch ? String(ch).trim() : '';
+    }
+
+    function getArticleDesignCode(uCode) {
+      const p = STORE.products && STORE.products.get(uCode);
+      return (p && p.designCode) ? String(p.designCode).trim() : '';
     }
 
     function getArticleFixedReplenishmentTotal(uCode) {
@@ -1987,6 +2256,8 @@
       let width = 0;
       let height = 0;
       let particles = [];
+      let ribbonWaves = [];
+      let flowTick = 0;
       let mouse = { x: -9999, y: -9999 };
       let rafId = null;
 
@@ -2004,6 +2275,19 @@
           r: 1.5 + Math.random() * 2.2,
           phase: Math.random() * Math.PI * 2
         }));
+
+        // 非对称多层纹路波浪线（营造有机丝绸/等高线纹路质感，避免上下左右对称）
+        ribbonWaves = [
+          { yRatio: 0.16, slope: -0.06, amp: 24, freq: 0.0042, speed: 0.015, phase: 0.4, alpha: 0.16, width: 1.4, color: '14, 165, 233' },
+          { yRatio: 0.185, slope: -0.055, amp: 20, freq: 0.0048, speed: 0.013, phase: 1.1, alpha: 0.11, width: 0.9, color: '56, 189, 248' },
+          { yRatio: 0.21, slope: -0.05, amp: 17, freq: 0.0052, speed: 0.011, phase: 1.8, alpha: 0.08, width: 0.8, color: '99, 102, 241' },
+          { yRatio: 0.37, slope: 0.08, amp: 32, freq: 0.0034, speed: -0.012, phase: 2.3, alpha: 0.12, width: 1.2, color: '2, 132, 199' },
+          { yRatio: 0.395, slope: 0.075, amp: 28, freq: 0.0038, speed: -0.010, phase: 2.9, alpha: 0.08, width: 0.8, color: '79, 70, 229' },
+          { yRatio: 0.64, slope: -0.09, amp: 36, freq: 0.0031, speed: 0.014, phase: 0.9, alpha: 0.14, width: 1.3, color: '37, 99, 235' },
+          { yRatio: 0.668, slope: -0.085, amp: 30, freq: 0.0035, speed: 0.012, phase: 1.5, alpha: 0.09, width: 0.9, color: '14, 165, 233' },
+          { yRatio: 0.695, slope: -0.08, amp: 25, freq: 0.0039, speed: 0.010, phase: 2.1, alpha: 0.07, width: 0.7, color: '99, 102, 241' },
+          { yRatio: 0.84, slope: 0.045, amp: 22, freq: 0.0046, speed: -0.016, phase: 3.4, alpha: 0.13, width: 1.1, color: '14, 165, 233' }
+        ];
       }
 
       function drawFrame() {
@@ -2012,6 +2296,26 @@
           return;
         }
         ctx.clearRect(0, 0, width, height);
+        flowTick += 1;
+
+        // 绘制非对称动态纹路曲线
+        for (let w = 0; w < ribbonWaves.length; w++) {
+          const rw = ribbonWaves[w];
+          ctx.beginPath();
+          const step = 28;
+          for (let x = -20; x <= width + 20; x += step) {
+            const normX = x / Math.max(1, width) - 0.5;
+            const yBase = height * rw.yRatio + normX * height * rw.slope;
+            const wave1 = Math.sin(x * rw.freq + flowTick * rw.speed + rw.phase) * rw.amp;
+            const wave2 = Math.cos(x * rw.freq * 0.57 - flowTick * rw.speed * 0.7 + rw.phase * 1.3) * (rw.amp * 0.45);
+            const y = yBase + wave1 + wave2;
+            if (x === -20) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.strokeStyle = `rgba(${rw.color}, ${rw.alpha})`;
+          ctx.lineWidth = rw.width;
+          ctx.stroke();
+        }
 
         for (let i = 0; i < particles.length; i++) {
           const p = particles[i];
@@ -2061,11 +2365,15 @@
         mouse.x = e.clientX - rect.left;
         mouse.y = e.clientY - rect.top;
         if (card) {
-          const cx = rect.width / 2;
-          const cy = rect.height / 2;
-          const rotY = ((mouse.x - cx) / cx) * 4.5;
-          const rotX = -((mouse.y - cy) / cy) * 4.5;
-          card.style.transform = `rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg)`;
+          if (e.target && e.target.closest && e.target.closest('#login-form')) {
+            card.style.transform = 'rotateX(0deg) rotateY(0deg)';
+          } else {
+            const cx = rect.width / 2;
+            const cy = rect.height / 2;
+            const rotY = ((mouse.x - cx) / cx) * 3.5;
+            const rotX = -((mouse.y - cy) / cy) * 3.5;
+            card.style.transform = `rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg)`;
+          }
         }
       });
       cover.addEventListener('mouseleave', () => {
@@ -2087,41 +2395,45 @@
 
     window.addEventListener('DOMContentLoaded', () => {
       loadAccountsStore();
-      refreshLoginAccountDropdown();
       initLoginParticleAnd3D();
       initEventListeners();
-
       const addAccForm = document.getElementById('form-add-account');
       if (addAccForm) {
         addAccForm.addEventListener('submit', (e) => {
           e.preventDefault();
-          const newName = document.getElementById('am-new-username').value.trim();
-          const newPwd = document.getElementById('am-new-password').value.trim();
-          const newRole = document.getElementById('am-new-role').value === 'admin' ? 'admin' : 'user';
-          if (!newName || !newPwd) return;
-          if (ACCOUNTS_STORE[newName]) {
-            showToast(`账号 ${newName} 已存在，请更换账号名称`, true);
+          const accName = document.getElementById('new-acc-name').value.trim();
+          const accPwd = document.getElementById('new-acc-pwd').value.trim();
+          const isAdm = document.getElementById('new-acc-role').checked;
+          if (!accName || !accPwd) {
+            showToast('请输入完整的账号名称与密码', true);
             return;
           }
-          ACCOUNTS_STORE[newName] = { password: newPwd, role: newRole };
-          persistAccountsStore();
-          renderAccountManagerList();
-          addAccForm.reset();
-          showToast(`已成功新增${newRole === 'admin' ? '管理员' : '普通'}账号：${newName}`);
+          const isUpdate = Boolean(ACCOUNT_PASSWORDS[accName]);
+          ACCOUNT_PASSWORDS[accName] = accPwd;
+          ACCOUNT_ROLES[accName] = {
+            isAdmin: accName === '10086' ? true : isAdm,
+            builtIn: accName === '10086' || accName === 'Test-1'
+          };
+          saveCustomAccountsStore();
+          refreshLoginAccountSelect();
+          renderAccountMgmtList();
+          document.getElementById('new-acc-name').value = '';
+          document.getElementById('new-acc-pwd').value = '';
+          document.getElementById('new-acc-role').checked = false;
+          showToast(isUpdate ? `已更新账号 ${accName} 的密码与权限` : `已成功新增账号：${accName}${isAdm ? '（管理员）' : ''}`);
         });
       }
-
       document.getElementById('login-form').addEventListener('submit', (e) => {
         e.preventDefault();
         const account = document.getElementById('login-account').value.trim();
         const password = document.getElementById('login-password').value;
-        const accInfo = ACCOUNTS_STORE[account];
-        if (accInfo && accInfo.password === password) {
-          CURRENT_LOGGED_IN_USER = account;
-          const btnManage = document.getElementById('btn-manage-accounts');
-          if (btnManage) {
-            btnManage.classList.toggle('hidden', accInfo.role !== 'admin');
-          }
+        if (ACCOUNT_PASSWORDS[account] && ACCOUNT_PASSWORDS[account] === password) {
+          CURRENT_LOGGED_ACCOUNT = account;
+          const isAdm = Boolean(ACCOUNT_ROLES[account] && ACCOUNT_ROLES[account].isAdmin);
+          const mgmtBtn = document.getElementById('btn-account-mgmt');
+          if (mgmtBtn) mgmtBtn.classList.toggle('hidden', !isAdm);
+          const badge = document.getElementById('current-account-badge');
+          if (badge) badge.innerText = `退出 (${account})`;
           document.getElementById('login-error').classList.add('hidden');
           document.getElementById('login-cover').classList.add('hidden');
           document.getElementById('app-header').classList.remove('hidden');
@@ -2289,7 +2601,14 @@
           return;
         }
         setSingleColorReplenishment(uCode, color, normalized);
-        showToast(`${color}补单量已调整为 ${normalized.toLocaleString()} 件，已同步至尺码明细`);
+        const fixedTotal = getArticleFixedReplenishmentTotal(uCode);
+        const sumColors = getArticleReplenishmentTotal(uCode);
+        if (fixedTotal > 0 && sumColors !== fixedTotal) {
+          const diff = sumColors - fixedTotal;
+          showToast(`${color}补单量已调整为 ${normalized.toLocaleString()}（分色合计 ${sumColors.toLocaleString()}，补单总数 ${fixedTotal.toLocaleString()}，差额 ${diff > 0 ? '+' + diff.toLocaleString() : diff.toLocaleString()}）`);
+        } else {
+          showToast(`${color}补单量已调整为 ${normalized.toLocaleString()} 件，已同步至尺码明细`);
+        }
         renderAll(true);
       });
 
@@ -2328,12 +2647,10 @@
         closeArticleSizeModal();
         closeStoreColorModal();
         closeMonthlyTrendModal();
-        closeAccountManagerModal();
         closeImportHubModal();
+        closeAccountMgmtModal();
         closeImageModal();
-        CURRENT_LOGGED_IN_USER = null;
-        const btnManage = document.getElementById('btn-manage-accounts');
-        if (btnManage) btnManage.classList.add('hidden');
+        CURRENT_LOGGED_ACCOUNT = '';
         document.getElementById('login-password').value = '';
         document.getElementById('login-error').classList.add('hidden');
         document.getElementById('app-header').classList.add('hidden');
@@ -2640,7 +2957,7 @@
     function buildStandardSampleWorkbook(withData = true) {
       const wb = XLSX.utils.book_new();
       const prodRows = [
-        ['货号', '图片链接', '年份', '季节', '二级类目', '四级类目', '货品状态', '统一货号', '是否同款']
+        ['货号', '图片链接', '年份', '季节', '二级类目', '四级类目', '货品状态', '统一货号', '是否同款', '统一货号设计号']
       ];
       const salesRows = [
         ['货号', '颜色', '尺码', '店铺', '条码', '日期', '退货量', '退货额', '销量', '销额', '店铺归类', '统一货号']
@@ -2660,14 +2977,14 @@
 
       if (withData) {
         prodRows.push(
-          ['G15M852058', 'https://placehold.co/120x120/fef3c7/b45309?text=G15M852058', '2026', '四季', '鞋类', '户外休闲鞋', '新品', 'G15M852058', '是'],
-          ['G16M171046', 'https://placehold.co/120x120/e0f2fe/0369a1?text=G16M171046', '2026', '四季', '鞋类', '户外休闲鞋', '正常在售', 'G16M171046', '是']
+          ['G15M852058', 'https://placehold.co/120x120/fef3c7/b45309?text=G15M852058', '2026', '四季', '鞋类', '户外休闲鞋', '新品', 'G15M852058', '是', 'SJ-852058'],
+          ['G16M171046', 'https://placehold.co/120x120/e0f2fe/0369a1?text=G16M171046', '2026', '四季', '鞋类', '户外休闲鞋', '正常在售', 'G16M171046', '是', 'SJ-171046']
         );
         salesRows.push(
-          ['G15M852058', '米白/黑', '40', '品牌天猫旗舰店', '690001', '2026-10-15', 2, 598, 420, 125580, '天猫旗舰店', 'G15M852058'],
-          ['G15M852058', '米白/黑', '41', '品牌京东自营店', '690002', '2026-10-16', 1, 299, 580, 173420, '京东自营', 'G15M852058'],
-          ['G15M852058', '银桦黄', '42', '品牌抖音旗舰店', '690003', '2026-10-18', 0, 0, 310, 92690, '抖音官方旗舰店', 'G15M852058'],
-          ['G16M171046', '米白/黑', '41', '品牌天猫旗舰店', '690004', '2026-10-18', 1, 299, 640, 191360, '天猫旗舰店', 'G16M171046']
+          ['G15M852058', '米白/黑', '40', '官方天猫旗舰店', '690001', '2026-10-15', 2, 598, 420, 125580, '天猫旗舰店', 'G15M852058'],
+          ['G15M852058', '米白/黑', '41', '官方京东自营店', '690002', '2026-10-16', 1, 299, 580, 173420, '京东自营', 'G15M852058'],
+          ['G15M852058', '银桦黄', '42', '官方抖音旗舰店', '690003', '2026-10-18', 0, 0, 310, 92690, '抖音官方旗舰店', 'G15M852058'],
+          ['G16M171046', '米白/黑', '41', '官方天猫旗舰店', '690004', '2026-10-18', 1, 299, 640, 191360, '天猫旗舰店', 'G16M171046']
         );
         stockRows.push(
           ['G15M852058', '690001', '佛山总仓', '米白/黑', '40', 80, 160, 'G15M852058'],
@@ -2679,8 +2996,8 @@
           ['G15M852058', '690002', '米白/黑', '41', 12, 'G15M852058']
         );
         auxRows.push(
-          ['品牌天猫旗舰店', '天猫旗舰店', '天猫', '自营电商', '张经理', '核心主店'],
-          ['品牌京东自营店', '京东自营', '京东', '自营电商', '李经理', '京东主力']
+          ['官方天猫旗舰店', '天猫旗舰店', '天猫', '自营电商', '张经理', '核心主店'],
+          ['官方京东自营店', '京东自营', '京东', '自营电商', '李经理', '京东主力']
         );
         replenishmentRows.push(
           ['G15M852058', 120, 'G15M852058', '天猫/京东主推补单'],
@@ -2698,10 +3015,6 @@
     }
 
     function downloadStandardTemplate(withData = true) {
-      if (typeof XLSX === 'undefined') {
-        showToast('Excel组件正在加载中，请稍后重试', true);
-        return;
-      }
       const wb = buildStandardSampleWorkbook(withData);
       const fname = withData ? '畅销款SKU监控_标准数据示例模板.xlsx' : '畅销款SKU监控_空白导入模板.xlsx';
       XLSX.writeFile(wb, fname);
@@ -2709,10 +3022,6 @@
     }
 
     function importBuiltInSample() {
-      if (typeof XLSX === 'undefined') {
-        showToast('Excel组件正在加载中，请稍后重试', true);
-        return;
-      }
       closeImportHubModal();
       const wb = buildStandardSampleWorkbook(true);
       const buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
@@ -2779,11 +3088,808 @@
       return { dateStr: s, yearStr: s.substring(0, 4) || '' };
     }
 
-    function processArrayBufferWorkbook(buffer, fileName) {
-      if (typeof XLSX === 'undefined') {
-        showToast('Excel组件尚未加载完成，请稍后重试', true);
-        return;
+    // 80万行级超快Excel解析引擎：优先启用Web Worker后台多线程 + 密集矩阵数组(AOA)直接索引 + 流水实时预聚合
+    let EXCEL_WORKER_URL = null;
+    function getExcelWorkerUrl() {
+      if (EXCEL_WORKER_URL) return EXCEL_WORKER_URL;
+      const workerCode = `
+        importScripts('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+        function cleanCode(val) {
+          if (val === undefined || val === null || val === '') return '';
+          if (typeof val === 'number') return String(val);
+          return String(val).trim().replace(/\\.0+$/, '').toUpperCase();
+        }
+        function cleanSize(val) {
+          if (val === undefined || val === null || val === '') return '';
+          if (typeof val === 'number') return String(val);
+          return String(val).trim().replace(/\\.0+$/, '');
+        }
+        function parseSafeNumber(val) {
+          if (typeof val === 'number') return isNaN(val) ? 0 : val;
+          if (!val) return 0;
+          const s = String(val);
+          const num = parseFloat(s.indexOf(',') !== -1 ? s.replace(/,/g, '').trim() : s.trim());
+          return isNaN(num) ? 0 : num;
+        }
+        const dateCache = new Map();
+        function parseSafeDate(raw) {
+          if (raw === undefined || raw === null || raw === '') return { dateStr: '', yearStr: '' };
+          const cached = dateCache.get(raw);
+          if (cached !== undefined) return cached;
+          let res;
+          if (typeof raw === 'number' && raw > 25000 && raw < 75000) {
+            const d = new Date((Math.floor(raw) - 25569) * 86400000);
+            const y = d.getUTCFullYear();
+            const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+            const day = String(d.getUTCDate()).padStart(2, '0');
+            res = { dateStr: y + '-' + m + '-' + day, yearStr: String(y) };
+          } else {
+            const s = String(raw).trim().split(/\\s+/)[0].replace(/[./年月]/g, '-').replace(/日/g, '');
+            if (s.length === 10 && s.charCodeAt(4) === 45 && s.charCodeAt(7) === 45) {
+              res = { dateStr: s, yearStr: s.substring(0, 4) };
+            } else {
+              const parts = s.split('-');
+              if (parts.length >= 3 && parts[0].length === 4) {
+                const y = parts[0];
+                const m = parts[1].padStart(2, '0');
+                const d = parts[2].substring(0, 2).padStart(2, '0');
+                res = { dateStr: y + '-' + m + '-' + d, yearStr: y };
+              } else {
+                res = { dateStr: s, yearStr: s.substring(0, 4) || '' };
+              }
+            }
+          }
+          if (dateCache.size < 20000) dateCache.set(raw, res);
+          return res;
+        }
+        function findColIdx(headers, names) {
+          for (let i = 0; i < names.length; i++) {
+            const idx = headers.indexOf(names[i]);
+            if (idx !== -1) return idx;
+          }
+          for (let i = 0; i < headers.length; i++) {
+            const h = headers[i];
+            if (h && names.some(n => h.indexOf(n) !== -1)) return i;
+          }
+          return -1;
+        }
+        function getSheetAOA(sheet) {
+          if (!sheet) return [];
+          if (Array.isArray(sheet['!data'])) return sheet['!data'];
+          return XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: '' });
+        }
+        function readCell(row, idx) {
+          if (idx < 0 || !row || idx >= row.length) return '';
+          const c = row[idx];
+          if (c === null || c === undefined) return '';
+          if (typeof c === 'object') return c.v !== undefined ? c.v : (c.w !== undefined ? c.w : '');
+          return c;
+        }
+        self.onmessage = function(e) {
+          try {
+            const buffer = e.data.buffer;
+            self.postMessage({ type: 'progress', pct: 25, step: '高速读取二进制工作簿流...' });
+            const wb = XLSX.read(buffer, {
+              type: 'array',
+              dense: true,
+              cellStyles: false,
+              cellFormula: false,
+              cellHTML: false,
+              cellNF: false,
+              cellText: false
+            });
+            self.postMessage({ type: 'progress', pct: 55, step: '矩阵列索引直读与80万行级高速聚合...' });
+
+            const findSheet = (kws) => {
+              const name = wb.SheetNames.find(n => kws.some(k => n.toLowerCase().includes(k.toLowerCase())));
+              return name ? wb.Sheets[name] : null;
+            };
+
+            const storeMapping = [];
+            const storeMapLocal = new Map();
+            const sAux = findSheet(['辅助', '映射', 'mapping']);
+            if (sAux) {
+              const aoa = getSheetAOA(sAux);
+              if (aoa.length > 1) {
+                const headers = aoa[0].map( idx => String(readCell(aoa[0], idx) || '').trim() );
+                const hRow = aoa[0];
+                const hText = [];
+                for (let c = 0; c < hRow.length; c++) hText.push(String(readCell(hRow, c) || '').trim());
+                const cSt = hText.indexOf('店铺');
+                const cStClass = hText.indexOf('店铺归类');
+                if (cSt !== -1 && cStClass !== -1) {
+                  for (let r = 1; r < aoa.length; r++) {
+                    const row = aoa[r];
+                    if (!row) continue;
+                    const st = String(readCell(row, cSt) || '').trim();
+                    const stClass = String(readCell(row, cStClass) || '').trim();
+                    if (st && stClass) {
+                      storeMapLocal.set(st, stClass);
+                      storeMapping.push([st, stClass]);
+                    }
+                  }
+                }
+              }
+            }
+
+            const products = [];
+            const codeToUnifiedLocal = new Map();
+            const designByUnifiedLocal = new Map();
+            const sProd = findSheet(['商品资料', '商品', '资料', 'product']);
+            if (sProd) {
+              const aoa = getSheetAOA(sProd);
+              if (aoa.length > 1) {
+                const hRow = aoa[0];
+                const hText = [];
+                for (let c = 0; c < hRow.length; c++) hText.push(String(readCell(hRow, c) || '').trim());
+                const cOrig = findColIdx(hText, ['货号']);
+                const cUCode = findColIdx(hText, ['统一货号']);
+                const cDesign = findColIdx(hText, ['统一货号设计号', '设计号']);
+                const cImg = findColIdx(hText, ['图片链接', '图片']);
+                const cYear = findColIdx(hText, ['年份']);
+                const cSeason = findColIdx(hText, ['季节']);
+                const cCat2 = findColIdx(hText, ['二级类目']);
+                const cCat4 = findColIdx(hText, ['四级类目', '商品类目']);
+                const cStatus = findColIdx(hText, ['货品状态', '新旧款']);
+                const cSame = findColIdx(hText, ['是否同款']);
+
+                for (let r = 1; r < aoa.length; r++) {
+                  const row = aoa[r];
+                  if (!row) continue;
+                  const orig = cleanCode(readCell(row, cOrig));
+                  const uCode = cleanCode(readCell(row, cUCode)) || orig;
+                  if (!uCode) continue;
+                  if (orig) codeToUnifiedLocal.set(orig, uCode);
+                  codeToUnifiedLocal.set(uCode, uCode);
+                  const rawDesign = String(readCell(row, cDesign) || '').trim();
+                  if (rawDesign && !designByUnifiedLocal.has(uCode)) {
+                    designByUnifiedLocal.set(uCode, rawDesign);
+                  }
+                  const designCode = rawDesign || designByUnifiedLocal.get(uCode) || '';
+                  products.push({
+                    unifiedCode: uCode,
+                    originalCode: orig || uCode,
+                    designCode,
+                    imgUrl: String(readCell(row, cImg) || ('https://placehold.co/120x120/f8fafc/64748b?text=' + uCode)).trim(),
+                    year: String(readCell(row, cYear) || '').trim(),
+                    season: String(readCell(row, cSeason) || '').trim(),
+                    cat2: String(readCell(row, cCat2) || '').trim(),
+                    cat4: String(readCell(row, cCat4) || '').trim(),
+                    status: String(readCell(row, cStatus) || '').trim(),
+                    isSame: String(readCell(row, cSame) || '').trim()
+                  });
+                }
+                for (let i = 0; i < products.length; i++) {
+                  if (!products[i].designCode && designByUnifiedLocal.has(products[i].unifiedCode)) {
+                    products[i].designCode = designByUnifiedLocal.get(products[i].unifiedCode);
+                  }
+                }
+              }
+            }
+
+            let replenishmentRowCount = 0;
+            let replenishmentSheetFound = false;
+            const replenishmentEntries = [];
+            const replenishmentChannelEntries = [];
+            const replenishSheetName = wb.SheetNames.find(name => /补单表|补单数据|补货单|replenishment|restock/i.test(name))
+              || wb.SheetNames.find(name => name.includes('补单'));
+            const sReplenishment = replenishSheetName ? wb.Sheets[replenishSheetName] : null;
+            if (sReplenishment) {
+              const aoa = getSheetAOA(sReplenishment);
+              if (aoa.length > 0) {
+                const hRow = aoa[0] || [];
+                const hText = [];
+                for (let c = 0; c < hRow.length; c++) hText.push(String(readCell(hRow, c) || '').trim());
+                const cQty = findColIdx(hText, ['补单数量', '补单量', '订货数量']);
+                const cCh = findColIdx(hText, ['补单渠道', '补货渠道', '渠道']);
+                const cArt = hText.indexOf('货号');
+                const cUni = hText.indexOf('统一货号');
+                if (cQty !== -1 && (cArt !== -1 || cUni !== -1)) {
+                  replenishmentSheetFound = true;
+                  const repMap = new Map();
+                  const repChMap = new Map();
+                  for (let r = 1; r < aoa.length; r++) {
+                    const row = aoa[r];
+                    if (!row) continue;
+                    const rawArticle = cleanCode(readCell(row, cArt));
+                    const rawUnified = cleanCode(readCell(row, cUni));
+                    const uCode = rawUnified || codeToUnifiedLocal.get(rawArticle) || rawArticle;
+                    if (!uCode) continue;
+                    const qty = parseSafeNumber(readCell(row, cQty));
+                    const chVal = cCh !== -1 ? String(readCell(row, cCh) || '').trim() : '';
+                    if (rawArticle) codeToUnifiedLocal.set(rawArticle, uCode);
+                    codeToUnifiedLocal.set(uCode, uCode);
+                    repMap.set(uCode, (repMap.get(uCode) || 0) + qty);
+                    if (chVal) {
+                      const prevCh = repChMap.get(uCode) || '';
+                      const parts = prevCh ? prevCh.split(' / ') : [];
+                      if (!parts.includes(chVal)) {
+                        parts.push(chVal);
+                        repChMap.set(uCode, parts.join(' / '));
+                      }
+                    }
+                    replenishmentRowCount++;
+                  }
+                  repMap.forEach((v, k) => replenishmentEntries.push([k, v]));
+                  repChMap.forEach((v, k) => replenishmentChannelEntries.push([k, v]));
+                }
+              }
+            }
+
+            const stockMapLocal = new Map();
+            const sStock = findSheet(['库存数据', '库存', 'stock']);
+            if (sStock) {
+              const aoa = getSheetAOA(sStock);
+              if (aoa.length > 1) {
+                const hRow = aoa[0];
+                const hText = [];
+                for (let c = 0; c < hRow.length; c++) hText.push(String(readCell(hRow, c) || '').trim());
+                const cUni = hText.indexOf('统一货号');
+                const cArt = hText.indexOf('货号');
+                const cCol = findColIdx(hText, ['颜色']);
+                const cSz = findColIdx(hText, ['尺码']);
+                const cIn = findColIdx(hText, ['在仓库存', '现库存']);
+                const cTr = findColIdx(hText, ['在途库存', '未出']);
+                for (let r = 1; r < aoa.length; r++) {
+                  const row = aoa[r];
+                  if (!row) continue;
+                  const rawCode = cleanCode(readCell(row, cUni)) || cleanCode(readCell(row, cArt));
+                  const uCode = codeToUnifiedLocal.get(rawCode) || rawCode;
+                  if (!uCode) continue;
+                  const color = String(readCell(row, cCol) || '标准色').trim();
+                  const size = cleanSize(readCell(row, cSz) || '均码');
+                  const inStock = parseSafeNumber(readCell(row, cIn));
+                  const inTransit = parseSafeNumber(readCell(row, cTr));
+                  const key = uCode + '||' + color + '||' + size;
+                  const exist = stockMapLocal.get(key);
+                  if (exist) {
+                    exist[0] += inStock;
+                    exist[1] += inTransit;
+                  } else {
+                    stockMapLocal.set(key, [inStock, inTransit]);
+                  }
+                }
+              }
+            }
+
+            const outMapLocal = new Map();
+            const sOut = findSheet(['缺货数据', '缺货', 'outstock']);
+            if (sOut) {
+              const aoa = getSheetAOA(sOut);
+              if (aoa.length > 1) {
+                const hRow = aoa[0];
+                const hText = [];
+                for (let c = 0; c < hRow.length; c++) hText.push(String(readCell(hRow, c) || '').trim());
+                const cUni = hText.indexOf('统一货号');
+                const cArt = hText.indexOf('货号');
+                const cCol = findColIdx(hText, ['颜色']);
+                const cSz = findColIdx(hText, ['尺码']);
+                const cOut = findColIdx(hText, ['缺货数量', '缺货']);
+                for (let r = 1; r < aoa.length; r++) {
+                  const row = aoa[r];
+                  if (!row) continue;
+                  const rawCode = cleanCode(readCell(row, cUni)) || cleanCode(readCell(row, cArt));
+                  const uCode = codeToUnifiedLocal.get(rawCode) || rawCode;
+                  if (!uCode) continue;
+                  const color = String(readCell(row, cCol) || '标准色').trim();
+                  const size = cleanSize(readCell(row, cSz) || '均码');
+                  const outQty = parseSafeNumber(readCell(row, cOut));
+                  const key = uCode + '||' + color + '||' + size;
+                  outMapLocal.set(key, (outMapLocal.get(key) || 0) + outQty);
+                }
+              }
+            }
+
+            self.postMessage({ type: 'progress', pct: 78, step: '正在高速扫描并压缩百万级销售流水...' });
+
+            const sSales = findSheet(['销售数据', '销售', '流水', 'sales']) || wb.Sheets[wb.SheetNames[0]];
+            let minD = '';
+            let maxD = '';
+            let rawSalesRowCount = 0;
+            // 按 (统一货号 + 颜色 + 尺码 + 店铺归类 + 日期) 实时预聚合，将80万行流水压缩至数千/数万条聚合流水，极大提升后续筛选与渲染速度
+            const salesPreAgg = new Map();
+            if (sSales) {
+              const aoa = getSheetAOA(sSales);
+              if (aoa.length > 1) {
+                const hRow = aoa[0];
+                const hText = [];
+                for (let c = 0; c < hRow.length; c++) hText.push(String(readCell(hRow, c) || '').trim());
+                const cUni = hText.indexOf('统一货号');
+                const cArt = hText.indexOf('货号');
+                const cCol = findColIdx(hText, ['颜色']);
+                const cSz = findColIdx(hText, ['尺码']);
+                const cSt = hText.indexOf('店铺');
+                const cStClass = hText.indexOf('店铺归类');
+                const cDate = findColIdx(hText, ['日期', '销售日期']);
+                const cSales = findColIdx(hText, ['销量', '销售数量']);
+
+                const totalRows = aoa.length - 1;
+                const reportStep = Math.max(50000, Math.floor(totalRows / 5));
+
+                for (let r = 1; r < aoa.length; r++) {
+                  const row = aoa[r];
+                  if (!row) continue;
+                  const uRaw = cUni !== -1 ? readCell(row, cUni) : '';
+                  const aRaw = cArt !== -1 ? readCell(row, cArt) : '';
+                  const rawCode = cleanCode(uRaw || aRaw);
+                  if (!rawCode) continue;
+                  const uCode = codeToUnifiedLocal.get(rawCode) || rawCode;
+                  const color = String(readCell(row, cCol) || '标准色').trim();
+                  const size = cleanSize(readCell(row, cSz) || '均码');
+                  const rawStore = cSt !== -1 ? String(readCell(row, cSt) || '').trim() : '';
+                  const rawStoreClass = cStClass !== -1 ? String(readCell(row, cStClass) || '').trim() : '';
+                  const storeClass = rawStoreClass || storeMapLocal.get(rawStore) || rawStore || '全渠道';
+                  const { dateStr, yearStr } = parseSafeDate(readCell(row, cDate));
+                  const sales = parseSafeNumber(readCell(row, cSales));
+                  rawSalesRowCount++;
+
+                  if (dateStr) {
+                    if (!minD || dateStr < minD) minD = dateStr;
+                    if (!maxD || dateStr > maxD) maxD = dateStr;
+                  }
+
+                  const aggKey = uCode + '\t' + color + '\t' + size + '\t' + storeClass + '\t' + dateStr;
+                  const exist = salesPreAgg.get(aggKey);
+                  if (exist) {
+                    exist.sales += sales;
+                  } else {
+                    salesPreAgg.set(aggKey, { uCode, color, size, storeClass, dateStr, yearStr, sales });
+                  }
+
+                  if (r % reportStep === 0) {
+                    const p = Math.min(95, 78 + Math.round((r / totalRows) * 17));
+                    self.postMessage({ type: 'progress', pct: p, step: '已高速扫描 ' + r.toLocaleString() + ' / ' + totalRows.toLocaleString() + ' 行流水...' });
+                  }
+                }
+              }
+            }
+
+            const codeToUnifiedEntries = Array.from(codeToUnifiedLocal.entries());
+            const stockEntries = Array.from(stockMapLocal.entries());
+            const outEntries = Array.from(outMapLocal.entries());
+            const salesList = Array.from(salesPreAgg.values());
+
+            self.postMessage({
+              type: 'done',
+              storeMapping,
+              products,
+              codeToUnifiedEntries,
+              replenishmentRowCount,
+              replenishmentSheetFound,
+              replenishmentEntries,
+              replenishmentChannelEntries,
+              stockEntries,
+              outEntries,
+              salesList,
+              rawSalesRowCount,
+              minD,
+              maxD
+            });
+          } catch (err) {
+            self.postMessage({ type: 'error', message: err && err.message ? err.message : String(err) });
+          }
+        };
+      `;
+      try {
+        const blob = new Blob([workerCode], { type: 'application/javascript' });
+        EXCEL_WORKER_URL = URL.createObjectURL(blob);
+      } catch (e) {
+        EXCEL_WORKER_URL = null;
       }
+      return EXCEL_WORKER_URL;
+    }
+
+    function applyParsedWorkbookPayload(payload) {
+      STORE.products.clear();
+      STORE.codeToUnified.clear();
+      STORE.salesList = [];
+      STORE.stockMap.clear();
+      STORE.outMap.clear();
+      STORE.replenishmentMap.clear();
+      STORE.replenishmentChannelMap.clear();
+      STORE.replenishChannels.clear();
+      ARTICLE_DATE_FILTERS.clear();
+      STORE.storeMapping.clear();
+      STORE.stockColorsByArticle.clear();
+      STORE.categories.clear();
+      STORE.stores.clear();
+      STORE.statuses.clear();
+      STORE.seasons.clear();
+      STORE.years.clear();
+      CACHED_AGG_ITEMS = null;
+      REPLENISH_STATE.clear();
+
+      const sizeSet = new Set(STORE.availableSizes);
+
+      (payload.storeMapping || []).forEach(([st, stClass]) => {
+        STORE.storeMapping.set(st, stClass);
+      });
+
+      (payload.codeToUnifiedEntries || []).forEach(([k, v]) => {
+        STORE.codeToUnified.set(k, v);
+      });
+
+      (payload.products || []).forEach(pObj => {
+        const prev = STORE.products.get(pObj.unifiedCode);
+        if (prev && !pObj.designCode && prev.designCode) {
+          pObj.designCode = prev.designCode;
+        }
+        STORE.products.set(pObj.unifiedCode, pObj);
+        if (pObj.cat4) STORE.categories.add(pObj.cat4);
+        if (pObj.status) STORE.statuses.add(pObj.status);
+        if (pObj.season) STORE.seasons.add(pObj.season);
+        if (pObj.year) STORE.years.add(pObj.year);
+      });
+
+      (payload.replenishmentEntries || []).forEach(([uCode, qty]) => {
+        STORE.replenishmentMap.set(uCode, qty);
+      });
+
+      (payload.replenishmentChannelEntries || []).forEach(([uCode, chStr]) => {
+        STORE.replenishmentChannelMap.set(uCode, chStr);
+        chStr.split(' / ').map(s => s.trim()).filter(Boolean).forEach(ch => STORE.replenishChannels.add(ch));
+      });
+
+      (payload.stockEntries || []).forEach(([key, arr]) => {
+        STORE.stockMap.set(key, { inStock: arr[0], inTransit: arr[1] });
+        const parts = key.split('||');
+        if (parts[0] && parts[1]) registerArticleColor(parts[0], parts[1]);
+        if (parts[2]) sizeSet.add(parts[2]);
+      });
+
+      (payload.outEntries || []).forEach(([key, outQty]) => {
+        STORE.outMap.set(key, outQty);
+        const parts = key.split('||');
+        if (parts[0] && parts[1]) registerArticleColor(parts[0], parts[1]);
+      });
+
+      STORE.salesList = payload.salesList || [];
+      for (let i = 0; i < STORE.salesList.length; i++) {
+        const r = STORE.salesList[i];
+        if (!STORE.products.has(r.uCode)) {
+          STORE.products.set(r.uCode, {
+            unifiedCode: r.uCode,
+            originalCode: r.uCode,
+            designCode: '',
+            imgUrl: `https://placehold.co/120x120/f8fafc/64748b?text=${r.uCode}`,
+            year: r.yearStr || '2026',
+            season: '四季',
+            cat2: '鞋类',
+            cat4: '未分类',
+            status: '正常在售',
+            isSame: '是'
+          });
+        }
+        if (r.size) sizeSet.add(r.size);
+      }
+
+      if (payload.minD && payload.maxD) {
+        STORE.detectedMinDate = payload.minD;
+        STORE.detectedMaxDate = payload.maxD;
+        FILTERS.dateStart = payload.minD;
+        FILTERS.dateEnd = payload.maxD;
+        document.getElementById('filter-date-start').value = payload.minD;
+        document.getElementById('filter-date-end').value = payload.maxD;
+      }
+
+      STORE.availableSizes = Array.from(sizeSet).sort((a, b) => (parseFloat(a) || 0) - (parseFloat(b) || 0));
+      STORE.expandedArticles.clear();
+      Array.from(STORE.products.keys()).slice(0, 2).forEach(k => STORE.expandedArticles.add(k));
+
+      refreshSalesMetadata();
+      applySeasonalDateDefaults();
+      updateDropdownOptions();
+      FILTERS.currentPage = 1;
+      document.getElementById('loading-overlay').classList.add('hidden');
+      renderAll(true);
+      const rawCount = payload.rawSalesRowCount || STORE.salesList.length;
+      showToast(`超快解析成功！扫描 ${rawCount.toLocaleString()} 条销售流水（预聚合为 ${STORE.salesList.length.toLocaleString()} 个计算节点）、${(payload.replenishmentRowCount || 0).toLocaleString()} 条补单记录，共 ${STORE.products.size} 款商品！${payload.replenishmentSheetFound ? '' : '未识别到补单表，补单数量默认为0。'}`);
+    }
+
+    function parseWorkbookOnMainThreadFast(buffer) {
+      const wb = XLSX.read(buffer, {
+        type: 'array',
+        dense: true,
+        cellStyles: false,
+        cellFormula: false,
+        cellHTML: false,
+        cellNF: false,
+        cellText: false
+      });
+
+      const findSheet = (kws) => {
+        const name = wb.SheetNames.find(n => kws.some(k => n.toLowerCase().includes(k.toLowerCase())));
+        return name ? wb.Sheets[name] : null;
+      };
+      const getSheetAOA = (sheet) => {
+        if (!sheet) return [];
+        if (Array.isArray(sheet['!data'])) return sheet['!data'];
+        return XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: '' });
+      };
+      const readCell = (row, idx) => {
+        if (idx < 0 || !row || idx >= row.length) return '';
+        const c = row[idx];
+        if (c === null || c === undefined) return '';
+        if (typeof c === 'object') return c.v !== undefined ? c.v : (c.w !== undefined ? c.w : '');
+        return c;
+      };
+      const findColIdx = (headers, names) => {
+        for (let i = 0; i < names.length; i++) {
+          const idx = headers.indexOf(names[i]);
+          if (idx !== -1) return idx;
+        }
+        for (let i = 0; i < headers.length; i++) {
+          const h = headers[i];
+          if (h && names.some(n => h.indexOf(n) !== -1)) return i;
+        }
+        return -1;
+      };
+
+      const storeMapping = [];
+      const storeMapLocal = new Map();
+      const sAux = findSheet(['辅助', '映射', 'mapping']);
+      if (sAux) {
+        const aoa = getSheetAOA(sAux);
+        if (aoa.length > 1) {
+          const hRow = aoa[0];
+          const hText = hRow.map((_, idx) => String(readCell(hRow, idx) || '').trim());
+          const cSt = hText.indexOf('店铺');
+          const cStClass = hText.indexOf('店铺归类');
+          if (cSt !== -1 && cStClass !== -1) {
+            for (let r = 1; r < aoa.length; r++) {
+              const row = aoa[r];
+              if (!row) continue;
+              const st = String(readCell(row, cSt) || '').trim();
+              const stClass = String(readCell(row, cStClass) || '').trim();
+              if (st && stClass) {
+                storeMapLocal.set(st, stClass);
+                storeMapping.push([st, stClass]);
+              }
+            }
+          }
+        }
+      }
+
+      const products = [];
+      const codeToUnifiedLocal = new Map();
+      const designByUnifiedLocal = new Map();
+      const sProd = findSheet(['商品资料', '商品', '资料', 'product']);
+      if (sProd) {
+        const aoa = getSheetAOA(sProd);
+        if (aoa.length > 1) {
+          const hRow = aoa[0];
+          const hText = hRow.map((_, idx) => String(readCell(hRow, idx) || '').trim());
+          const cOrig = findColIdx(hText, ['货号']);
+          const cUCode = findColIdx(hText, ['统一货号']);
+          const cDesign = findColIdx(hText, ['统一货号设计号', '设计号']);
+          const cImg = findColIdx(hText, ['图片链接', '图片']);
+          const cYear = findColIdx(hText, ['年份']);
+          const cSeason = findColIdx(hText, ['季节']);
+          const cCat2 = findColIdx(hText, ['二级类目']);
+          const cCat4 = findColIdx(hText, ['四级类目', '商品类目']);
+          const cStatus = findColIdx(hText, ['货品状态', '新旧款']);
+          const cSame = findColIdx(hText, ['是否同款']);
+
+          for (let r = 1; r < aoa.length; r++) {
+            const row = aoa[r];
+            if (!row) continue;
+            const orig = cleanCode(readCell(row, cOrig));
+            const uCode = cleanCode(readCell(row, cUCode)) || orig;
+            if (!uCode) continue;
+            if (orig) codeToUnifiedLocal.set(orig, uCode);
+            codeToUnifiedLocal.set(uCode, uCode);
+            const rawDesign = String(readCell(row, cDesign) || '').trim();
+            if (rawDesign && !designByUnifiedLocal.has(uCode)) {
+              designByUnifiedLocal.set(uCode, rawDesign);
+            }
+            const designCode = rawDesign || designByUnifiedLocal.get(uCode) || '';
+            products.push({
+              unifiedCode: uCode,
+              originalCode: orig || uCode,
+              designCode,
+              imgUrl: String(readCell(row, cImg) || `https://placehold.co/120x120/f8fafc/64748b?text=${uCode}`).trim(),
+              year: String(readCell(row, cYear) || '').trim(),
+              season: String(readCell(row, cSeason) || '').trim(),
+              cat2: String(readCell(row, cCat2) || '').trim(),
+              cat4: String(readCell(row, cCat4) || '').trim(),
+              status: String(readCell(row, cStatus) || '').trim(),
+              isSame: String(readCell(row, cSame) || '').trim()
+            });
+          }
+          products.forEach(p => {
+            if (!p.designCode && designByUnifiedLocal.has(p.unifiedCode)) {
+              p.designCode = designByUnifiedLocal.get(p.unifiedCode);
+            }
+          });
+        }
+      }
+
+      let replenishmentRowCount = 0;
+      let replenishmentSheetFound = false;
+      const replenishmentEntries = [];
+      const replenishmentChannelEntries = [];
+      const replenishSheetName = wb.SheetNames.find(name => /补单表|补单数据|补货单|replenishment|restock/i.test(name))
+        || wb.SheetNames.find(name => name.includes('补单'));
+      const sReplenishment = replenishSheetName ? wb.Sheets[replenishSheetName] : null;
+      if (sReplenishment) {
+        const aoa = getSheetAOA(sReplenishment);
+        if (aoa.length > 0) {
+          const hRow = aoa[0] || [];
+          const hText = hRow.map((_, idx) => String(readCell(hRow, idx) || '').trim());
+          const cQty = findColIdx(hText, ['补单数量', '补单量', '订货数量']);
+          const cCh = findColIdx(hText, ['补单渠道', '补货渠道', '渠道']);
+          const cArt = hText.indexOf('货号');
+          const cUni = hText.indexOf('统一货号');
+          if (cQty !== -1 && (cArt !== -1 || cUni !== -1)) {
+            replenishmentSheetFound = true;
+            const repMap = new Map();
+            const repChMap = new Map();
+            for (let r = 1; r < aoa.length; r++) {
+              const row = aoa[r];
+              if (!row) continue;
+              const rawArticle = cleanCode(readCell(row, cArt));
+              const rawUnified = cleanCode(readCell(row, cUni));
+              const uCode = rawUnified || codeToUnifiedLocal.get(rawArticle) || rawArticle;
+              if (!uCode) continue;
+              const qty = parseSafeNumber(readCell(row, cQty));
+              const chVal = cCh !== -1 ? String(readCell(row, cCh) || '').trim() : '';
+              if (rawArticle) codeToUnifiedLocal.set(rawArticle, uCode);
+              codeToUnifiedLocal.set(uCode, uCode);
+              repMap.set(uCode, (repMap.get(uCode) || 0) + qty);
+              if (chVal) {
+                const prevCh = repChMap.get(uCode) || '';
+                const parts = prevCh ? prevCh.split(' / ') : [];
+                if (!parts.includes(chVal)) {
+                  parts.push(chVal);
+                  repChMap.set(uCode, parts.join(' / '));
+                }
+              }
+              replenishmentRowCount++;
+            }
+            repMap.forEach((v, k) => replenishmentEntries.push([k, v]));
+            repChMap.forEach((v, k) => replenishmentChannelEntries.push([k, v]));
+          }
+        }
+      }
+
+      const stockMapLocal = new Map();
+      const sStock = findSheet(['库存数据', '库存', 'stock']);
+      if (sStock) {
+        const aoa = getSheetAOA(sStock);
+        if (aoa.length > 1) {
+          const hRow = aoa[0];
+          const hText = hRow.map((_, idx) => String(readCell(hRow, idx) || '').trim());
+          const cUni = hText.indexOf('统一货号');
+          const cArt = hText.indexOf('货号');
+          const cCol = findColIdx(hText, ['颜色']);
+          const cSz = findColIdx(hText, ['尺码']);
+          const cIn = findColIdx(hText, ['在仓库存', '现库存']);
+          const cTr = findColIdx(hText, ['在途库存', '未出']);
+          for (let r = 1; r < aoa.length; r++) {
+            const row = aoa[r];
+            if (!row) continue;
+            const rawCode = cleanCode(readCell(row, cUni)) || cleanCode(readCell(row, cArt));
+            const uCode = codeToUnifiedLocal.get(rawCode) || rawCode;
+            if (!uCode) continue;
+            const color = String(readCell(row, cCol) || '标准色').trim();
+            const size = cleanSize(readCell(row, cSz) || '均码');
+            const inStock = parseSafeNumber(readCell(row, cIn));
+            const inTransit = parseSafeNumber(readCell(row, cTr));
+            const key = `${uCode}||${color}||${size}`;
+            const exist = stockMapLocal.get(key);
+            if (exist) {
+              exist[0] += inStock;
+              exist[1] += inTransit;
+            } else {
+              stockMapLocal.set(key, [inStock, inTransit]);
+            }
+          }
+        }
+      }
+
+      const outMapLocal = new Map();
+      const sOut = findSheet(['缺货数据', '缺货', 'outstock']);
+      if (sOut) {
+        const aoa = getSheetAOA(sOut);
+        if (aoa.length > 1) {
+          const hRow = aoa[0];
+          const hText = hRow.map((_, idx) => String(readCell(hRow, idx) || '').trim());
+          const cUni = hText.indexOf('统一货号');
+          const cArt = hText.indexOf('货号');
+          const cCol = findColIdx(hText, ['颜色']);
+          const cSz = findColIdx(hText, ['尺码']);
+          const cOut = findColIdx(hText, ['缺货数量', '缺货']);
+          for (let r = 1; r < aoa.length; r++) {
+            const row = aoa[r];
+            if (!row) continue;
+            const rawCode = cleanCode(readCell(row, cUni)) || cleanCode(readCell(row, cArt));
+            const uCode = codeToUnifiedLocal.get(rawCode) || rawCode;
+            if (!uCode) continue;
+            const color = String(readCell(row, cCol) || '标准色').trim();
+            const size = cleanSize(readCell(row, cSz) || '均码');
+            const outQty = parseSafeNumber(readCell(row, cOut));
+            const key = `${uCode}||${color}||${size}`;
+            outMapLocal.set(key, (outMapLocal.get(key) || 0) + outQty);
+          }
+        }
+      }
+
+      const sSales = findSheet(['销售数据', '销售', '流水', 'sales']) || wb.Sheets[wb.SheetNames[0]];
+      let minD = '';
+      let maxD = '';
+      let rawSalesRowCount = 0;
+      const salesPreAgg = new Map();
+      const dateCacheLocal = new Map();
+      if (sSales) {
+        const aoa = getSheetAOA(sSales);
+        if (aoa.length > 1) {
+          const hRow = aoa[0];
+          const hText = hRow.map((_, idx) => String(readCell(hRow, idx) || '').trim());
+          const cUni = hText.indexOf('统一货号');
+          const cArt = hText.indexOf('货号');
+          const cCol = findColIdx(hText, ['颜色']);
+          const cSz = findColIdx(hText, ['尺码']);
+          const cSt = hText.indexOf('店铺');
+          const cStClass = hText.indexOf('店铺归类');
+          const cDate = findColIdx(hText, ['日期', '销售日期']);
+          const cSales = findColIdx(hText, ['销量', '销售数量']);
+
+          for (let r = 1; r < aoa.length; r++) {
+            const row = aoa[r];
+            if (!row) continue;
+            const uRaw = cUni !== -1 ? readCell(row, cUni) : '';
+            const aRaw = cArt !== -1 ? readCell(row, cArt) : '';
+            const rawCode = cleanCode(uRaw || aRaw);
+            if (!rawCode) continue;
+            const uCode = codeToUnifiedLocal.get(rawCode) || rawCode;
+            const color = String(readCell(row, cCol) || '标准色').trim();
+            const size = cleanSize(readCell(row, cSz) || '均码');
+            const rawStore = cSt !== -1 ? String(readCell(row, cSt) || '').trim() : '';
+            const rawStoreClass = cStClass !== -1 ? String(readCell(row, cStClass) || '').trim() : '';
+            const storeClass = rawStoreClass || storeMapLocal.get(rawStore) || rawStore || '全渠道';
+            const rawD = readCell(row, cDate);
+            let dParsed = dateCacheLocal.get(rawD);
+            if (dParsed === undefined) {
+              dParsed = parseSafeDate(rawD);
+              if (dateCacheLocal.size < 20000) dateCacheLocal.set(rawD, dParsed);
+            }
+            const { dateStr, yearStr } = dParsed;
+            const sales = parseSafeNumber(readCell(row, cSales));
+            rawSalesRowCount++;
+
+            if (dateStr) {
+              if (!minD || dateStr < minD) minD = dateStr;
+              if (!maxD || dateStr > maxD) maxD = dateStr;
+            }
+            const aggKey = `${uCode}	${color}	${size}	${storeClass}	${dateStr}`;
+            const exist = salesPreAgg.get(aggKey);
+            if (exist) {
+              exist.sales += sales;
+            } else {
+              salesPreAgg.set(aggKey, { uCode, color, size, storeClass, dateStr, yearStr, sales });
+            }
+          }
+        }
+      }
+
+      return {
+        storeMapping,
+        products,
+        codeToUnifiedEntries: Array.from(codeToUnifiedLocal.entries()),
+        replenishmentRowCount,
+        replenishmentSheetFound,
+        replenishmentEntries,
+        replenishmentChannelEntries,
+        stockEntries: Array.from(stockMapLocal.entries()),
+        outEntries: Array.from(outMapLocal.entries()),
+        salesList: Array.from(salesPreAgg.values()),
+        rawSalesRowCount,
+        minD,
+        maxD
+      };
+    }
+
+    function processArrayBufferWorkbook(buffer, fileName) {
       const overlay = document.getElementById('loading-overlay');
       const title = document.getElementById('loading-title');
       const bar = document.getElementById('loading-bar');
@@ -2791,220 +3897,68 @@
       const step = document.getElementById('loading-step');
 
       overlay.classList.remove('hidden');
-      title.innerText = `正在解析: ${fileName}`;
-      bar.style.width = '35%';
-      percent.innerText = '35%';
-      step.innerText = '正在读取各工作表数据...';
+      title.innerText = `正在超快加载: ${fileName}`;
+      bar.style.width = '18%';
+      percent.innerText = '18%';
+      step.innerText = '启动80万行级高速流式解析引擎...';
+
+      const workerUrl = typeof Worker !== 'undefined' ? getExcelWorkerUrl() : null;
+      if (workerUrl) {
+        try {
+          const worker = new Worker(workerUrl);
+          const bufferCopy = buffer.slice ? buffer.slice(0) : buffer;
+          worker.onmessage = (evt) => {
+            const msg = evt.data || {};
+            if (msg.type === 'progress') {
+              bar.style.width = `${msg.pct}%`;
+              percent.innerText = `${msg.pct}%`;
+              step.innerText = msg.step || '正在高速解析...';
+            } else if (msg.type === 'done') {
+              worker.terminate();
+              bar.style.width = '100%';
+              percent.innerText = '100%';
+              step.innerText = '解析完成，正在渲染视图...';
+              applyParsedWorkbookPayload(msg);
+            } else if (msg.type === 'error') {
+              worker.terminate();
+              try {
+                const payload = parseWorkbookOnMainThreadFast(bufferCopy);
+                applyParsedWorkbookPayload(payload);
+              } catch (fallbackErr) {
+                console.error(fallbackErr);
+                overlay.classList.add('hidden');
+                showToast('解析文件失败，请检查文件格式', true);
+              }
+            }
+          };
+          worker.onerror = () => {
+            worker.terminate();
+            try {
+              const payload = parseWorkbookOnMainThreadFast(bufferCopy);
+              applyParsedWorkbookPayload(payload);
+            } catch (fallbackErr) {
+              console.error(fallbackErr);
+              overlay.classList.add('hidden');
+              showToast('解析文件失败，请检查文件格式', true);
+            }
+          };
+          worker.postMessage({ buffer }, [buffer]);
+          return;
+        } catch (wErr) {
+          // 回退至主线程高速AOA解析
+        }
+      }
 
       setTimeout(() => {
         try {
-          const wb = XLSX.read(buffer, { type: 'array', dense: true });
-          STORE.products.clear();
-          STORE.codeToUnified.clear();
-          STORE.salesList = [];
-          STORE.stockMap.clear();
-          STORE.outMap.clear();
-          STORE.replenishmentMap.clear();
-          STORE.replenishmentChannelMap.clear();
-          STORE.replenishChannels.clear();
-          ARTICLE_DATE_FILTERS.clear();
-          STORE.storeMapping.clear();
-          STORE.stockColorsByArticle.clear();
-          STORE.categories.clear();
-          STORE.stores.clear();
-          STORE.statuses.clear();
-          STORE.seasons.clear();
-          STORE.years.clear();
-          CACHED_AGG_ITEMS = null;
-          REPLENISH_STATE.clear();
-
-          const findSheet = (kws) => {
-            const name = wb.SheetNames.find(n => kws.some(k => n.toLowerCase().includes(k.toLowerCase())));
-            return name ? wb.Sheets[name] : null;
-          };
-
-          const sAux = findSheet(['辅助', '映射', 'mapping']);
-          if (sAux) {
-            const rows = XLSX.utils.sheet_to_json(sAux, { defval: '' });
-            rows.forEach(r => {
-              const st = String(r['店铺'] || '').trim();
-              const stClass = String(r['店铺归类'] || '').trim();
-              if (st && stClass) STORE.storeMapping.set(st, stClass);
-            });
-          }
-
-          const sProd = findSheet(['商品资料', '商品', '资料', 'product']);
-          if (sProd) {
-            const rows = XLSX.utils.sheet_to_json(sProd, { defval: '' });
-            rows.forEach(r => {
-              const orig = cleanCode(r['货号']);
-              const uCode = cleanCode(r['统一货号'] || orig);
-              if (!uCode) return;
-              if (orig) STORE.codeToUnified.set(orig, uCode);
-              STORE.codeToUnified.set(uCode, uCode);
-              const pObj = {
-                unifiedCode: uCode,
-                originalCode: orig || uCode,
-                imgUrl: String(r['图片链接'] || r['图片'] || `https://placehold.co/120x120/f8fafc/64748b?text=${uCode}`).trim(),
-                year: String(r['年份'] || '').trim(),
-                season: String(r['季节'] || '').trim(),
-                cat2: String(r['二级类目'] || '').trim(),
-                cat4: String(r['四级类目'] || r['商品类目'] || '').trim(),
-                status: String(r['货品状态'] || r['新旧款'] || '').trim(),
-                isSame: String(r['是否同款'] || '').trim()
-              };
-              STORE.products.set(uCode, pObj);
-              if (pObj.cat4) STORE.categories.add(pObj.cat4);
-              if (pObj.status) STORE.statuses.add(pObj.status);
-              if (pObj.season) STORE.seasons.add(pObj.season);
-              if (pObj.year) STORE.years.add(pObj.year);
-            });
-          }
-
-          // 新增补单表：按统一货号汇总补单数量；若统一货号为空，则通过货号映射到统一货号。
-          let replenishmentRowCount = 0;
-          let replenishmentSheetFound = false;
-          const replenishSheetName = wb.SheetNames.find(name => /补单表|补单数据|补货单|replenishment|restock/i.test(name))
-            || wb.SheetNames.find(name => name.includes('补单'));
-          const sReplenishment = replenishSheetName ? wb.Sheets[replenishSheetName] : null;
-          if (sReplenishment) {
-            const headerRow = XLSX.utils.sheet_to_json(sReplenishment, { header: 1, defval: '' })[0] || [];
-            const headerText = headerRow.map(v => String(v).trim());
-            const qtyHeader = headerText.includes('补单数量') ? '补单数量'
-              : (headerText.includes('补单量') ? '补单量' : (headerText.includes('订货数量') ? '订货数量' : ''));
-            const channelHeader = headerText.find(h => /补单渠道|补货渠道|渠道/.test(h)) || '';
-            const hasArticleHeader = headerText.includes('货号');
-            // 防止把系统导出的“颜色补单分配”结果表误识别成原始补单数据表。
-            if (qtyHeader && hasArticleHeader) {
-              replenishmentSheetFound = true;
-              const rows = XLSX.utils.sheet_to_json(sReplenishment, { defval: '' });
-              rows.forEach(r => {
-                const rawArticle = cleanCode(r['货号']);
-                const rawUnified = cleanCode(r['统一货号']);
-                const uCode = rawUnified || STORE.codeToUnified.get(rawArticle) || rawArticle;
-                const qty = parseSafeNumber(r[qtyHeader]);
-                const chVal = channelHeader ? String(r[channelHeader] || '').trim() : '';
-                if (!uCode) return;
-                if (rawArticle) STORE.codeToUnified.set(rawArticle, uCode);
-                STORE.codeToUnified.set(uCode, uCode);
-                STORE.replenishmentMap.set(uCode, (STORE.replenishmentMap.get(uCode) || 0) + qty);
-                if (chVal) {
-                  const prevCh = STORE.replenishmentChannelMap.get(uCode) || '';
-                  const parts = prevCh ? prevCh.split(' / ') : [];
-                  if (!parts.includes(chVal)) {
-                    parts.push(chVal);
-                    STORE.replenishmentChannelMap.set(uCode, parts.join(' / '));
-                  }
-                  STORE.replenishChannels.add(chVal);
-                }
-                replenishmentRowCount++;
-              });
-            }
-          }
-
-          const sStock = findSheet(['库存数据', '库存', 'stock']);
-          if (sStock) {
-            const rows = XLSX.utils.sheet_to_json(sStock, { defval: '' });
-            rows.forEach(r => {
-              const rawCode = cleanCode(r['统一货号'] || r['货号']);
-              const uCode = STORE.codeToUnified.get(rawCode) || rawCode;
-              if (!uCode) return;
-              const color = String(r['颜色'] || '标准色').trim();
-              const size = cleanSize(r['尺码'] || '均码');
-              const inStock = parseSafeNumber(r['在仓库存'] !== undefined ? r['在仓库存'] : r['现库存']);
-              const inTransit = parseSafeNumber(r['在途库存'] !== undefined ? r['在途库存'] : r['未出']);
-              const key = `${uCode}||${color}||${size}`;
-              const exist = STORE.stockMap.get(key);
-              if (exist) {
-                exist.inStock += inStock;
-                exist.inTransit += inTransit;
-              } else {
-                STORE.stockMap.set(key, { inStock, inTransit });
-              }
-              registerArticleColor(uCode, color);
-              if (size && !STORE.availableSizes.includes(size)) STORE.availableSizes.push(size);
-            });
-          }
-
-          const sOut = findSheet(['缺货数据', '缺货', 'outstock']);
-          if (sOut) {
-            const rows = XLSX.utils.sheet_to_json(sOut, { defval: '' });
-            rows.forEach(r => {
-              const rawCode = cleanCode(r['统一货号'] || r['货号']);
-              const uCode = STORE.codeToUnified.get(rawCode) || rawCode;
-              if (!uCode) return;
-              const color = String(r['颜色'] || '标准色').trim();
-              const size = cleanSize(r['尺码'] || '均码');
-              const outQty = parseSafeNumber(r['缺货数量'] !== undefined ? r['缺货数量'] : r['缺货']);
-              const key = `${uCode}||${color}||${size}`;
-              STORE.outMap.set(key, (STORE.outMap.get(key) || 0) + outQty);
-              registerArticleColor(uCode, color);
-            });
-          }
-
-          const sSales = findSheet(['销售数据', '销售', '流水', 'sales']) || wb.Sheets[wb.SheetNames[0]];
-          let minD = '';
-          let maxD = '';
-          if (sSales) {
-            const rows = XLSX.utils.sheet_to_json(sSales, { defval: '' });
-            rows.forEach(r => {
-              const rawCode = cleanCode(r['统一货号'] || r['货号']);
-              const uCode = STORE.codeToUnified.get(rawCode) || rawCode;
-              if (!uCode) return;
-              const color = String(r['颜色'] || '标准色').trim();
-              const size = cleanSize(r['尺码'] || '均码');
-              const rawStore = String(r['店铺'] || '').trim();
-              const storeClass = String(r['店铺归类'] || STORE.storeMapping.get(rawStore) || rawStore || '全渠道').trim();
-              const { dateStr, yearStr } = parseSafeDate(r['日期'] || r['销售日期']);
-              const sales = parseSafeNumber(r['销量'] !== undefined ? r['销量'] : r['销售数量']);
-
-              if (dateStr) {
-                if (!minD || dateStr < minD) minD = dateStr;
-                if (!maxD || dateStr > maxD) maxD = dateStr;
-              }
-              STORE.salesList.push({ uCode, color, size, storeClass, dateStr, yearStr, sales });
-              if (!STORE.products.has(uCode)) {
-                STORE.products.set(uCode, {
-                  unifiedCode: uCode,
-                  originalCode: uCode,
-                  imgUrl: `https://placehold.co/120x120/f8fafc/64748b?text=${uCode}`,
-                  year: yearStr || '2026',
-                  season: '四季',
-                  cat2: '鞋类',
-                  cat4: '未分类',
-                  status: '正常在售',
-                  isSame: '是'
-                });
-              }
-              if (size && !STORE.availableSizes.includes(size)) STORE.availableSizes.push(size);
-            });
-          }
-
-          if (minD && maxD) {
-            STORE.detectedMinDate = minD;
-            STORE.detectedMaxDate = maxD;
-            FILTERS.dateStart = minD;
-            FILTERS.dateEnd = maxD;
-            document.getElementById('filter-date-start').value = minD;
-            document.getElementById('filter-date-end').value = maxD;
-          }
-
-          STORE.availableSizes.sort((a, b) => (parseFloat(a) || 0) - (parseFloat(b) || 0));
-          STORE.expandedArticles.clear();
-          Array.from(STORE.products.keys()).slice(0, 2).forEach(k => STORE.expandedArticles.add(k));
-
-          refreshSalesMetadata();
-          updateDropdownOptions();
-          FILTERS.currentPage = 1;
-          overlay.classList.add('hidden');
-          renderAll(true);
-          showToast(`解析成功！加载 ${STORE.salesList.length.toLocaleString()} 条销售数据、${replenishmentRowCount.toLocaleString()} 条补单记录，聚合 ${STORE.products.size} 款商品！${replenishmentSheetFound ? '' : '未识别到补单表，补单数量默认为0。'}`);
+          const payload = parseWorkbookOnMainThreadFast(buffer);
+          applyParsedWorkbookPayload(payload);
         } catch (err) {
           console.error(err);
           overlay.classList.add('hidden');
           showToast('解析文件失败，请检查文件格式', true);
         }
-      }, 50);
+      }, 20);
     }
 
     window.downloadStandardTemplate = downloadStandardTemplate;
@@ -3591,9 +4545,26 @@
             ? `<div class="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold leading-tight" title="补单渠道：${repChannel}"><i class="fa-solid fa-truck-fast text-[10px] mr-1"></i>补单渠道：${repChannel}</div>`
             : `<div class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-500 text-[11px] font-normal leading-tight">补单渠道：未配置</div>`;
           const artRange = getArticleDateRange(cfg.uCode);
-          const dateBadge = artRange.isCustom
-            ? `<div class="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-mono leading-tight" title="该款在按颜色视图设置了独立销售日期区间">${artRange.start} ~ ${artRange.end}</div>`
+          const seasonText = (cfg.product && cfg.product.season) ? cfg.product.season : '';
+          const seasonalRange = getSeasonalDateRange(cfg.product);
+          const isSS = /春|夏/.test(seasonText) && !/四季/.test(seasonText);
+          const resetDateBtnHtml = artRange.isCustom
+            ? `<button type="button" onclick="resetArticleDateFilter('${cfg.uCode}')" class="text-[9px] text-amber-700 hover:text-rose-600 underline leading-none cursor-pointer" title="恢复为顶部全局销售日期">重置</button>`
             : '';
+          const seasonalQuickBtnHtml = seasonalRange
+            ? `<button type="button" onclick="applySingleSeasonalDate('${cfg.uCode}')" class="w-full py-0.5 rounded text-[9px] font-semibold leading-tight border ${isSS ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100' : 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100'} transition cursor-pointer" title="点击应用${seasonalRange.label}销售日期（与按颜色视图双向同步）">${seasonalRange.label}</button>`
+            : '';
+          const dateSyncPickerHtml = `
+            <div class="no-print inline-flex flex-col items-center w-[114px] p-1 rounded border ${artRange.isCustom ? 'border-amber-300 bg-amber-50/50' : 'border-slate-200 bg-slate-50/60'} space-y-0.5">
+              <div class="w-full flex items-center justify-between px-0.5">
+                <span class="text-[9px] text-slate-500 font-medium leading-none">销售日期</span>
+                ${resetDateBtnHtml}
+              </div>
+              <input type="date" value="${artRange.start}" onchange="setArticleDateFilter('${cfg.uCode}', 'start', this.value)" class="w-[106px] border border-slate-200 rounded px-1 py-0 text-[10px] font-mono text-slate-700 bg-white outline-none focus:border-sky-500 leading-tight h-5" title="调整该款起始销售日期（与按颜色视图双向同步）" />
+              <input type="date" value="${artRange.end}" onchange="setArticleDateFilter('${cfg.uCode}', 'end', this.value)" class="w-[106px] border border-slate-200 rounded px-1 py-0 text-[10px] font-mono text-slate-700 bg-white outline-none focus:border-sky-500 leading-tight h-5" title="调整该款截止销售日期（与按颜色视图双向同步）" />
+              ${seasonalQuickBtnHtml}
+            </div>
+          `;
           tdCode.innerHTML = `
             <div class="flex flex-col items-start space-y-1.5">
               ${repChannelBadge}
@@ -3601,7 +4572,7 @@
                 <span>${cfg.uCode}</span>
                 <i class="fa-solid fa-store text-[10px] text-blue-500"></i>
               </button>
-              ${dateBadge}
+              ${dateSyncPickerHtml}
               <button type="button" onclick="printLandscapeSizeView('${cfg.uCode}')" class="no-print px-2 py-0.5 rounded border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-700 text-[11px] font-medium transition inline-flex items-center space-x-1 cursor-pointer" title="水平横向打印该款尺码配码表，方便截图">
                 <i class="fa-solid fa-print text-[10px]"></i>
                 <span>横向打印配码</span>
@@ -3613,11 +4584,40 @@
           const tdImg = document.createElement('td');
           tdImg.className = 'border-t border-gray-200 text-center align-top py-2.5';
           tdImg.rowSpan = rowSpanCount;
+          const fixedArticleRepTotal = getArticleFixedReplenishmentTotal(cfg.uCode);
+          const sumColorsRepTotal = getArticleReplenishmentTotal(cfg.uCode);
+          const displayArticleRepTotal = fixedArticleRepTotal > 0 ? fixedArticleRepTotal : sumColorsRepTotal;
+          const repDiff = fixedArticleRepTotal > 0 ? (sumColorsRepTotal - fixedArticleRepTotal) : 0;
+          const hasRepMismatch = fixedArticleRepTotal > 0 && repDiff !== 0;
+          const repCardCls = hasRepMismatch
+            ? (repDiff > 0 ? 'border-rose-300 bg-rose-50/80' : 'border-amber-300 bg-amber-50/80')
+            : 'border-emerald-200 bg-emerald-50/70';
+          const repValCls = hasRepMismatch
+            ? (repDiff > 0 ? 'text-rose-700' : 'text-amber-700')
+            : 'text-emerald-700';
+          let repSubHint = '';
+          if (hasRepMismatch) {
+            const diffText = repDiff > 0 ? `+${repDiff.toLocaleString()} (超出)` : `${repDiff.toLocaleString()} (不足)`;
+            repSubHint = `
+              <span class="text-[9px] text-slate-600 font-normal leading-tight mt-0.5">分色合计 ${sumColorsRepTotal.toLocaleString()}</span>
+              <span class="mt-0.5 px-1.5 py-0.5 rounded ${repDiff > 0 ? 'bg-rose-100 text-rose-700 border border-rose-200' : 'bg-amber-100 text-amber-800 border border-amber-200'} text-[10px] font-bold font-mono leading-tight">差额 ${diffText}</span>
+            `;
+          } else if (fixedArticleRepTotal > 0) {
+            repSubHint = `<span class="text-[9px] text-emerald-600 font-medium leading-tight mt-0.5">分色合计一致</span>`;
+          }
+          const articleRepTotalBadgeHtml = `
+            <div class="w-full rounded-lg border ${repCardCls} px-1.5 py-1 flex flex-col items-center shadow-2xs" title="与按颜色视图同步的该款补单总数量">
+              <span class="text-[10px] font-bold text-gray-800 leading-tight">补单总数量</span>
+              <span class="text-xs font-extrabold font-mono ${repValCls} leading-tight mt-0.5">${displayArticleRepTotal.toLocaleString()}</span>
+              ${repSubHint}
+            </div>
+          `;
           tdImg.innerHTML = `
             <div class="flex flex-col items-center space-y-1.5">
               <div class="w-16 h-16 mx-auto rounded-lg overflow-hidden border border-gray-200 bg-gray-50 flex items-center justify-center cursor-zoom-in group shadow-xs" onmouseenter="showHoverImage(event, '${cfg.colorImg}', '${cfg.uCode} - ${cfg.colorLabel}')" onmousemove="moveHoverImage(event)" onmouseleave="hideHoverImage()">
                 <img src="${cfg.colorImg}" alt="" class="w-full h-full object-cover group-hover:scale-110 transition duration-200" onerror="this.src='https://placehold.co/80x80/f1f5f9/94a3b8?text=Color'" />
               </div>
+              ${articleRepTotalBadgeHtml}
               <button type="button" onclick="openMonthlyTrendModal('${cfg.uCode}')" class="no-print px-2 py-0.5 rounded border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-semibold transition inline-flex items-center space-x-1 cursor-pointer shadow-2xs" title="点击查看该款每月销量趋势图与各颜色月度销量占比矩阵">
                 <i class="fa-solid fa-chart-line text-[10px]"></i>
                 <span>销量趋势</span>
@@ -3842,11 +4842,20 @@
           tdIcon.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-gray-400 inline-block"></span>`;
           frag.appendChild(tdIcon);
 
+          const seasonText = (p && p.season) ? p.season : '未标注';
+          const seasonalRange = getSeasonalDateRange(p);
+          const isSS = /春|夏/.test(seasonText) && !/四季/.test(seasonText);
+          const isAW = /秋|冬/.test(seasonText) && !/四季/.test(seasonText);
+          const seasonBadgeCls = isSS
+            ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+            : (isAW ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-slate-100 border-slate-200 text-slate-600');
+
           const tdCodeAndImg = document.createElement('td');
           tdCodeAndImg.className = 'font-bold text-center py-2 px-2';
           tdCodeAndImg.rowSpan = rSpan;
           tdCodeAndImg.innerHTML = `
             <div class="flex flex-col items-center justify-center space-y-1.5">
+              <div class="px-2 py-0.5 rounded border ${seasonBadgeCls} text-[11px] font-semibold leading-tight">季节：${seasonText}</div>
               <button type="button" onclick="openStoreColorModal('${uCode}')" class="px-2.5 py-1 rounded border border-blue-300 hover:border-blue-500 bg-transparent text-blue-600 hover:text-blue-700 font-bold transition flex items-center space-x-1.5 cursor-pointer" title="点击查看该款不同店铺归类与颜色的库销明细弹窗">
                 <span>${uCode}</span>
                 <i class="fa-solid fa-store text-[10px] text-blue-500"></i>
@@ -3869,6 +4878,9 @@
           const resetDateBtnHtml = artRange.isCustom
             ? `<button type="button" onclick="resetArticleDateFilter('${uCode}')" class="text-[9px] text-amber-700 hover:text-rose-600 underline leading-none" title="恢复为顶部全局销售日期">重置</button>`
             : '';
+          const seasonalQuickBtnHtml = seasonalRange
+            ? `<button type="button" onclick="applySingleSeasonalDate('${uCode}')" class="w-full py-0.5 rounded text-[9px] font-semibold leading-tight border ${isSS ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100' : 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100'} transition cursor-pointer" title="点击应用${seasonalRange.label}销售日期">${seasonalRange.label}</button>`
+            : '';
           tdDateCol.innerHTML = `
             <div class="inline-flex flex-col items-center w-[112px] p-1 rounded border ${artRange.isCustom ? 'border-amber-300 bg-amber-50/50' : 'border-slate-200 bg-slate-50/60'} space-y-0.5">
               <div class="w-full flex items-center justify-between px-0.5">
@@ -3877,6 +4889,7 @@
               </div>
               <input type="date" value="${artRange.start}" onchange="setArticleDateFilter('${uCode}', 'start', this.value)" class="w-[104px] border border-slate-200 rounded px-1 py-0 text-[10px] font-mono text-slate-700 bg-white outline-none focus:border-sky-500 leading-tight h-5" title="调整该款起始销售日期（同步按尺码视图）" />
               <input type="date" value="${artRange.end}" onchange="setArticleDateFilter('${uCode}', 'end', this.value)" class="w-[104px] border border-slate-200 rounded px-1 py-0 text-[10px] font-mono text-slate-700 bg-white outline-none focus:border-sky-500 leading-tight h-5" title="调整该款截止销售日期（同步按尺码视图）" />
+              ${seasonalQuickBtnHtml}
             </div>
           `;
           frag.appendChild(tdDateCol);
@@ -5285,7 +6298,7 @@
       const step = document.getElementById('loading-step');
 
       overlay.classList.remove('hidden');
-      title.innerText = '正在载入演示款颜色尺码高保真大数据...';
+      title.innerText = '正在载入商品颜色尺码高保真大数据...';
       desc.innerText = '生成50万级销售交易流水与库存映射网格';
       bar.style.width = '20%';
       percent.innerText = '20%';
@@ -5316,14 +6329,14 @@
         STORE.replenishmentChannelMap.set('G16S852070', '天猫旗舰店补单');
         STORE.replenishChannels = new Set(['天猫/京东自营补单', '全渠道核心主推补单', '抖音/唯品会专供补单', '天猫旗舰店补单']);
 
-        const makeSvgDataUri = (svg) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-        const shoeImg1 = makeSvgDataUri('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect width="100" height="100" fill="#f8fafc"/><path d="M15,65 Q30,40 50,45 Q70,48 85,60 Q75,75 50,75 Q25,75 15,65 Z" fill="#b45309"/><path d="M25,60 Q45,35 60,40 Q75,45 80,58 Z" fill="#fef3c7"/><circle cx="50" cy="50" r="4" fill="#78350f"/><text x="50" y="88" font-size="9" text-anchor="middle" fill="#94a3b8" font-family="sans-serif">G15</text></svg>');
-        const shoeImg2 = makeSvgDataUri('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect width="100" height="100" fill="#f8fafc"/><path d="M15,65 Q30,40 50,45 Q70,48 85,60 Q75,75 50,75 Q25,75 15,65 Z" fill="#374151"/><path d="M25,60 Q45,35 60,40 Q75,45 80,58 Z" fill="#9ca3af"/><circle cx="50" cy="50" r="4" fill="#111827"/><text x="50" y="88" font-size="9" text-anchor="middle" fill="#94a3b8" font-family="sans-serif">G16</text></svg>');
-        const shoeImg3 = makeSvgDataUri('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect width="100" height="100" fill="#f8fafc"/><path d="M15,65 Q30,40 50,45 Q70,48 85,60 Q75,75 50,75 Q25,75 15,65 Z" fill="#065f46"/><path d="M25,60 Q45,35 60,40 Q75,45 80,58 Z" fill="#6ee7b7"/><circle cx="50" cy="50" r="4" fill="#022c22"/><text x="50" y="88" font-size="9" text-anchor="middle" fill="#94a3b8" font-family="sans-serif">8520</text></svg>');
+        const shoeImg1 = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect width="100" height="100" fill="%23f8fafc"/><path d="M15,65 Q30,40 50,45 Q70,48 85,60 Q75,75 50,75 Q25,75 15,65 Z" fill="%23b45309"/><path d="M25,60 Q45,35 60,40 Q75,45 80,58 Z" fill="%23fef3c7"/><circle cx="50" cy="50" r="4" fill="%2378350f"/><text x="50" y="88" font-size="9" text-anchor="middle" fill="%2394a3b8" font-family="sans-serif">SKU G15</text></svg>`;
+        const shoeImg2 = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect width="100" height="100" fill="%23f8fafc"/><path d="M15,65 Q30,40 50,45 Q70,48 85,60 Q75,75 50,75 Q25,75 15,65 Z" fill="%23374151"/><path d="M25,60 Q45,35 60,40 Q75,45 80,58 Z" fill="%239ca3af"/><circle cx="50" cy="50" r="4" fill="%23111827"/><text x="50" y="88" font-size="9" text-anchor="middle" fill="%2394a3b8" font-family="sans-serif">SKU G16</text></svg>`;
+        const shoeImg3 = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect width="100" height="100" fill="%23f8fafc"/><path d="M15,65 Q30,40 50,45 Q70,48 85,60 Q75,75 50,75 Q25,75 15,65 Z" fill="%23065f46"/><path d="M25,60 Q45,35 60,40 Q75,45 80,58 Z" fill="%236ee7b7"/><circle cx="50" cy="50" r="4" fill="%23022c22"/><text x="50" y="88" font-size="9" text-anchor="middle" fill="%2394a3b8" font-family="sans-serif">SKU 8520</text></svg>`;
 
         const demoArticles = [
           {
             uCode: 'G16M171046',
+            designCode: 'SJ-171046',
             cat4: '户外休闲鞋',
             status: '正常在售',
             season: '四季',
@@ -5337,6 +6350,7 @@
           },
           {
             uCode: 'G15M852058',
+            designCode: 'SJ-852058',
             cat4: '户外休闲鞋',
             status: '新品',
             season: '四季',
@@ -5352,6 +6366,7 @@
           },
           {
             uCode: 'G16S852004',
+            designCode: 'SJ-852004',
             cat4: '登山鞋',
             status: '正常在售',
             season: '春季',
@@ -5366,6 +6381,7 @@
           },
           {
             uCode: 'G16S852070',
+            designCode: 'SJ-852070',
             cat4: '越野跑鞋',
             status: '新品',
             season: '夏季',
@@ -5388,6 +6404,7 @@
           STORE.products.set(item.uCode, {
             unifiedCode: item.uCode,
             originalCode: item.uCode,
+            designCode: item.designCode || '',
             imgUrl: item.img,
             year: item.year,
             season: item.season,
@@ -5448,10 +6465,11 @@
         setTimeout(() => {
           overlay.classList.add('hidden');
           refreshSalesMetadata();
+          applySeasonalDateDefaults();
           updateDropdownOptions();
           FILTERS.currentPage = 1;
           renderAll(true);
-          showToast('已加载高保真演示数据！');
+          showToast('已加载50万级高保真商品演示数据！');
         }, 200);
 
       }, 100);
@@ -5713,14 +6731,14 @@
         ['库存公式', '总库存 = 现库存 + 未出 + 补单数量 - 缺货数量'],
         ['分配规则', '颜色补单量为12的倍数；颜色内按尺码销量占比分配，尺码数量按2的倍数分配'],
         [],
-        ['货号', '分组', '颜色', '指标', ...sizes, '合计']
+        ['货号', '设计号', '补单渠道', '分组', '颜色', '指标', ...sizes, '合计']
       ];
 
       const replenishmentRows = [
-        ['货号', '颜色', '颜色销量', '颜色销量占比', '现库存', '未出', '缺货数量', '颜色补单量(12的倍数)', '颜色总库存(含补单)']
+        ['货号', '设计号', '补单渠道', '颜色', '颜色销量', '颜色销量占比', '现库存', '未出', '缺货数量', '颜色补单量(12的倍数)', '颜色总库存(含补单)']
       ];
       const colorAnalysisRows = [
-        ['货号', '分组', '颜色', '期间销量', '现库存', '未出', '缺货数量', '补单数量', '总库存(含补单)', '销量占比', '现库存占比', '总库存占比', '总库存库销差', '年售罄率', '月存销比', '本月销量']
+        ['货号', '设计号', '补单渠道', '分组', '颜色', '期间销量', '现库存', '未出', '缺货数量', '补单数量', '总库存(含补单)', '销量占比', '现库存占比', '总库存占比', '总库存库销差', '年售罄率', '月存销比', '本月销量']
       ];
 
       function mapVal(map, size) { return map && map.get ? (map.get(size) || 0) : 0; }
@@ -5729,8 +6747,10 @@
         const inStockTotal = group.inStockTotal;
         const stockTotal = group.stockTotal;
         const maps = group.maps;
+        const designCode = (item.product && item.product.designCode) ? item.product.designCode : getArticleDesignCode(item.uCode);
+        const replenishChannel = getArticleReplenishmentChannel(item.uCode);
         metricDefs.forEach(metric => {
-          const row = [item.uCode, groupName === '总计' ? '款式汇总' : '颜色明细', groupName, metric.label];
+          const row = [item.uCode, designCode, replenishChannel, groupName === '总计' ? '款式汇总' : '颜色明细', groupName, metric.label];
           sizes.forEach(size => {
             const sales = mapVal(maps.sales, size);
             const inStock = mapVal(maps.inStock, size);
@@ -5816,9 +6836,11 @@
             maps: sizeMaps
           });
 
+          const itemDesignCode = (item.product && item.product.designCode) ? item.product.designCode : getArticleDesignCode(item.uCode);
+          const itemReplenishChannel = getArticleReplenishmentChannel(item.uCode);
           const colorSalesShare = item.totalSales > 0 ? color.sales / item.totalSales : 0;
           replenishmentRows.push([
-            item.uCode, color.color, color.sales, colorSalesShare, color.inStock, color.inTransit,
+            item.uCode, itemDesignCode, itemReplenishChannel, color.color, color.sales, colorSalesShare, color.inStock, color.inTransit,
             color.out, color.replenishment || 0, color.totalStock
           ]);
 
@@ -5828,16 +6850,18 @@
           const sellthrough = (color.yearSales + color.totalStock) > 0 ? color.yearSales / (color.yearSales + color.totalStock) : 0;
           const monthlyRatio = color.monthSales > 0 ? color.inStock / color.monthSales : null;
           colorAnalysisRows.push([
-            item.uCode, '颜色明细', color.color, color.sales, color.inStock, color.inTransit,
+            item.uCode, itemDesignCode, itemReplenishChannel, '颜色明细', color.color, color.sales, color.inStock, color.inTransit,
             color.out, color.replenishment || 0, color.totalStock, colorSalesShare, inStockShare,
             stockShare, diff, sellthrough, monthlyRatio, color.monthSales
           ]);
         });
 
+        const itemDesignCode = (item.product && item.product.designCode) ? item.product.designCode : getArticleDesignCode(item.uCode);
+        const itemReplenishChannel = getArticleReplenishmentChannel(item.uCode);
         const totalSellthrough = (item.totalYearSales + item.totalStock) > 0 ? item.totalYearSales / (item.totalYearSales + item.totalStock) : 0;
         const totalMonthlyRatio = item.monthSales > 0 ? item.totalInStock / item.monthSales : null;
         colorAnalysisRows.push([
-          item.uCode, '款式汇总', '总计', item.totalSales, item.totalInStock, item.totalInTransit,
+          item.uCode, itemDesignCode, itemReplenishChannel, '款式汇总', '总计', item.totalSales, item.totalInStock, item.totalInTransit,
           item.totalOut, item.totalReplenishment || 0, item.totalStock,
           item.totalSales > 0 ? 1 : 0, item.totalInStock > 0 ? 1 : 0,
           item.totalStock > 0 ? 1 : 0, 0,
@@ -5847,22 +6871,22 @@
 
       const wsMatrix = XLSX.utils.aoa_to_sheet(matrixRows);
       wsMatrix['!cols'] = [
-        { wch: 18 }, { wch: 12 }, { wch: 18 }, { wch: 18 },
+        { wch: 18 }, { wch: 18 }, { wch: 22 }, { wch: 12 }, { wch: 18 }, { wch: 18 },
         ...sizes.map(() => ({ wch: 10 })), { wch: 12 }
       ];
-      wsMatrix['!freeze'] = { xSplit: 4, ySplit: 7, topLeftCell: 'E8', activePane: 'bottomRight', state: 'frozen' };
-      wsMatrix['!autofilter'] = { ref: `A7:${XLSX.utils.encode_col(4 + sizes.length)}${matrixRows.length}` };
+      wsMatrix['!freeze'] = { xSplit: 6, ySplit: 7, topLeftCell: 'G8', activePane: 'bottomRight', state: 'frozen' };
+      wsMatrix['!autofilter'] = { ref: `A7:${XLSX.utils.encode_col(6 + sizes.length)}${matrixRows.length}` };
       XLSX.utils.book_append_sheet(wb, wsMatrix, '按尺码矩阵');
 
       const wsReplenish = XLSX.utils.aoa_to_sheet([
         ['商品智能化配码补单系统 - 颜色补单分配明细'],
         ['颜色补单量必须为12的倍数；按尺码分配数量以2的倍数为单位进行智能分配。'],
-        ['货号', '颜色', '颜色销量', '颜色销量占比', '现库存', '未出', '缺货数量', '颜色补单量(12的倍数)', '颜色总库存(含补单)'],
+        ['货号', '设计号', '补单渠道', '颜色', '颜色销量', '颜色销量占比', '现库存', '未出', '缺货数量', '颜色补单量(12的倍数)', '颜色总库存(含补单)'],
         ...replenishmentRows.slice(1)
       ]);
-      wsReplenish['!cols'] = [{ wch: 18 }, { wch: 18 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 22 }, { wch: 20 }];
-      wsReplenish['!freeze'] = { xSplit: 2, ySplit: 3, topLeftCell: 'C4', activePane: 'bottomRight', state: 'frozen' };
-      wsReplenish['!autofilter'] = { ref: `A3:I${Math.max(3, replenishmentRows.length + 2)}` };
+      wsReplenish['!cols'] = [{ wch: 18 }, { wch: 18 }, { wch: 22 }, { wch: 18 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 22 }, { wch: 20 }];
+      wsReplenish['!freeze'] = { xSplit: 4, ySplit: 3, topLeftCell: 'E4', activePane: 'bottomRight', state: 'frozen' };
+      wsReplenish['!autofilter'] = { ref: `A3:K${Math.max(3, replenishmentRows.length + 2)}` };
       XLSX.utils.book_append_sheet(wb, wsReplenish, '颜色补单分配');
 
       const wsColor = XLSX.utils.aoa_to_sheet([
@@ -5872,16 +6896,16 @@
         ...colorAnalysisRows.slice(1)
       ]);
       wsColor['!cols'] = [
-        { wch: 18 }, { wch: 12 }, { wch: 18 }, { wch: 12 }, { wch: 12 }, { wch: 12 },
+        { wch: 18 }, { wch: 18 }, { wch: 22 }, { wch: 12 }, { wch: 18 }, { wch: 12 }, { wch: 12 }, { wch: 12 },
         { wch: 12 }, { wch: 12 }, { wch: 16 }, { wch: 12 }, { wch: 12 }, { wch: 12 },
         { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 12 }
       ];
-      wsColor['!freeze'] = { xSplit: 3, ySplit: 3, topLeftCell: 'D4', activePane: 'bottomRight', state: 'frozen' };
-      wsColor['!autofilter'] = { ref: `A3:P${Math.max(3, colorAnalysisRows.length + 2)}` };
+      wsColor['!freeze'] = { xSplit: 5, ySplit: 3, topLeftCell: 'F4', activePane: 'bottomRight', state: 'frozen' };
+      wsColor['!autofilter'] = { ref: `A3:R${Math.max(3, colorAnalysisRows.length + 2)}` };
       XLSX.utils.book_append_sheet(wb, wsColor, '按颜色分析');
 
       // 百分比列设置为Excel百分比格式，保持数值可继续参与计算。
-      const percentColsColor = [9, 10, 11, 12, 13];
+      const percentColsColor = [11, 12, 13, 14, 15];
       function setColumnNumberFormat(ws, colIndexes, startRow) {
         const range = XLSX.utils.decode_range(ws['!ref']);
         for (let r = startRow; r <= range.e.r; r++) {
@@ -5895,10 +6919,10 @@
       // 矩阵表中销量/库存占比与偏差列按指标类型切换格式。
       const matrixRange = XLSX.utils.decode_range(wsMatrix['!ref']);
       for (let r = 7; r <= matrixRange.e.r; r++) {
-        const metricCell = wsMatrix[XLSX.utils.encode_cell({ r, c: 3 })];
+        const metricCell = wsMatrix[XLSX.utils.encode_cell({ r, c: 5 })];
         const label = metricCell ? metricCell.v : '';
         if (['销量占比', '现库存占比', '总库存占比', '现库销占比差', '总库销占比差'].includes(label)) {
-          for (let c = 4; c <= 4 + sizes.length; c++) {
+          for (let c = 6; c <= 6 + sizes.length; c++) {
             const addr = XLSX.utils.encode_cell({ r, c });
             if (wsMatrix[addr] && typeof wsMatrix[addr].v === 'number') wsMatrix[addr].z = '0.0%;[Red]-0.0%';
           }
@@ -5906,7 +6930,7 @@
       }
       const replenishRange = XLSX.utils.decode_range(wsReplenish['!ref']);
       for (let r = 3; r <= replenishRange.e.r; r++) {
-        const cell = wsReplenish[XLSX.utils.encode_cell({ r, c: 3 })];
+        const cell = wsReplenish[XLSX.utils.encode_cell({ r, c: 5 })];
         if (cell && typeof cell.v === 'number') cell.z = '0.0%';
       }
 
