@@ -628,8 +628,9 @@
               </svg>
             </div>
 
-            <!-- 3 张带矢量图标的 3D 悬浮功能特性卡 -->
+            <!-- 3 张带矢量图标与迷你图表可视化的 3D 悬浮功能特性卡 -->
             <div class="grid grid-cols-3 gap-2.5 pt-2.5 text-center">
+              <!-- 卡片1：最小库销差 + 双向库销差收敛柱状图 -->
               <div class="login-3d-subcard px-2 py-2 rounded-xl bg-gradient-to-b from-white to-sky-50/70 border border-sky-100 flex flex-col items-center">
                 <div class="w-7 h-7 rounded-lg bg-sky-100/80 text-sky-600 flex items-center justify-center mb-1">
                   <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -641,7 +642,20 @@
                 </div>
                 <div class="text-[10px] text-slate-400">智能配码</div>
                 <div class="text-[11px] font-bold text-slate-700">最小库销差</div>
+                <div class="w-full mt-1.5 pt-1.5 border-t border-sky-100/80">
+                  <svg viewBox="0 0 96 28" class="w-full h-7" xmlns="http://www.w3.org/2000/svg">
+                    <line x1="4" y1="14" x2="92" y2="14" stroke="#94a3b8" stroke-width="0.8" stroke-dasharray="2 2" />
+                    <rect x="8" y="6" width="8" height="8" rx="1.5" fill="#38bdf8" />
+                    <rect x="21" y="14" width="8" height="9" rx="1.5" fill="#fb923c" />
+                    <rect x="34" y="9" width="8" height="5" rx="1.5" fill="#0ea5e9" />
+                    <rect x="47" y="14" width="8" height="4" rx="1.5" fill="#f59e0b" />
+                    <rect x="60" y="11" width="8" height="3" rx="1.5" fill="#10b981" />
+                    <rect x="73" y="12" width="8" height="2" rx="1.5" fill="#10b981" />
+                    <polyline points="12,6 25,22 38,9 51,18 64,11 77,12 88,14" fill="none" stroke="#0284c7" stroke-width="1.2" />
+                  </svg>
+                </div>
               </div>
+              <!-- 卡片2：双季智能匹配 + 春夏秋冬双曲线波段图 -->
               <div class="login-3d-subcard px-2 py-2 rounded-xl bg-gradient-to-b from-white to-indigo-50/70 border border-indigo-100 flex flex-col items-center">
                 <div class="w-7 h-7 rounded-lg bg-indigo-100/80 text-indigo-600 flex items-center justify-center mb-1">
                   <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -651,7 +665,18 @@
                 </div>
                 <div class="text-[10px] text-slate-400">季节矩阵</div>
                 <div class="text-[11px] font-bold text-slate-700">双季智能匹配</div>
+                <div class="w-full mt-1.5 pt-1.5 border-t border-indigo-100/80">
+                  <svg viewBox="0 0 96 28" class="w-full h-7" xmlns="http://www.w3.org/2000/svg">
+                    <rect x="18" y="2" width="32" height="24" rx="2" fill="#10b981" fill-opacity="0.08" />
+                    <rect x="54" y="2" width="32" height="24" rx="2" fill="#f59e0b" fill-opacity="0.08" />
+                    <path d="M4,22 C16,22 22,5 34,5 C46,5 52,21 68,22 C80,23 86,18 92,17" fill="none" stroke="#10b981" stroke-width="1.6" />
+                    <path d="M4,10 C18,12 28,23 44,22 C58,21 62,5 74,5 C84,5 88,12 92,15" fill="none" stroke="#6366f1" stroke-width="1.6" />
+                    <circle cx="34" cy="5" r="2" fill="#10b981" />
+                    <circle cx="74" cy="5" r="2" fill="#6366f1" />
+                  </svg>
+                </div>
               </div>
+              <!-- 卡片3：秒级流式聚合 + 高吞吐流式脉冲面积图 -->
               <div class="login-3d-subcard px-2 py-2 rounded-xl bg-gradient-to-b from-white to-cyan-50/70 border border-cyan-100 flex flex-col items-center">
                 <div class="w-7 h-7 rounded-lg bg-cyan-100/80 text-cyan-600 flex items-center justify-center mb-1">
                   <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -660,6 +685,19 @@
                 </div>
                 <div class="text-[10px] text-slate-400">80万行引擎</div>
                 <div class="text-[11px] font-bold text-slate-700">秒级流式聚合</div>
+                <div class="w-full mt-1.5 pt-1.5 border-t border-cyan-100/80">
+                  <svg viewBox="0 0 96 28" class="w-full h-7" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                      <linearGradient id="mini-stream-fill" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.35" />
+                        <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.02" />
+                      </linearGradient>
+                    </defs>
+                    <polygon points="4,25 4,20 18,17 30,19 44,11 58,13 72,6 88,4 88,25" fill="url(#mini-stream-fill)" />
+                    <polyline points="4,20 18,17 30,19 44,11 58,13 72,6 88,4" fill="none" stroke="#0891b2" stroke-width="1.6" />
+                    <circle cx="88" cy="4" r="2.3" fill="#06b6d4" stroke="#ffffff" stroke-width="1" />
+                  </svg>
+                </div>
               </div>
             </div>
           </div>
