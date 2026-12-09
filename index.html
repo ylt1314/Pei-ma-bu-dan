@@ -4735,12 +4735,14 @@
     function processArrayBufferWorkbook(source, fileName) {
       const overlay = document.getElementById('loading-overlay');
       const title = document.getElementById('loading-title');
+      const desc = document.getElementById('loading-desc');
       const bar = document.getElementById('loading-bar');
       const percent = document.getElementById('loading-percent');
       const step = document.getElementById('loading-step');
 
       overlay.classList.remove('hidden');
       title.innerText = `正在超快加载: ${fileName}`;
+      if (desc) desc.innerText = '正在通过多线程并发解析Excel工作簿，生成80万级销售交易流水与库存映射网格';
       bar.style.width = '18%';
       percent.innerText = '18%';
       step.innerText = '启动100万+行级高速流式解析引擎...';
@@ -7143,7 +7145,7 @@
     }
 
     /**
-     * 载入50万行海量仿真演示数据
+     * 载入80万行海量仿真演示数据
      */
     function loadDemoData() {
       const overlay = document.getElementById('loading-overlay');
@@ -7155,7 +7157,7 @@
 
       overlay.classList.remove('hidden');
       title.innerText = '正在载入商品颜色尺码高保真大数据...';
-      desc.innerText = '生成50万级销售交易流水与库存映射网格';
+      desc.innerText = '生成80万级销售交易流水与库存映射网格';
       bar.style.width = '20%';
       percent.innerText = '20%';
       step.innerText = '构建商品主资料与款式图片';
@@ -7325,7 +7327,7 @@
           updateDropdownOptions();
           FILTERS.currentPage = 1;
           renderAll(true);
-          showToast('已加载50万级高保真商品演示数据！');
+          showToast('已加载80万级高保真商品演示数据！');
         }, 200);
 
       }, 100);
