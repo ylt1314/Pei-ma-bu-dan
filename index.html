@@ -3122,302 +3122,413 @@
       return { dateStr: s, yearStr: s.substring(0, 4) || '' };
     }
 
-    // 100万+行级超快流式解析引擎：Web Worker + 原生ZIP流式解压(DecompressionStream) + 分块XML/CSV行级直读 + 零拷贝TypedArray回传
-    let EXCEL_WORKER_URL = null;
-    function getExcelWorkerUrl() {
-      if (EXCEL_WORKER_URL) return EXCEL_WORKER_URL;
-      const workerCode = `
-        function cleanCode(val) {
-          if (val === undefined || val === null || val === '') return '';
-          if (typeof val === 'number') return String(val);
-          return String(val).trim().replace(/\\.0+$/, '').toUpperCase();
-        }
-        function cleanSize(val) {
-          if (val === undefined || val === null || val === '') return '';
-          if (typeof val === 'number') return String(val);
-          return String(val).trim().replace(/\\.0+$/, '');
-        }
-        function parseSafeNumber(val) {
-          if (typeof val === 'number') return isNaN(val) ? 0 : val;
-          if (!val) return 0;
-          const s = String(val);
-          const num = parseFloat(s.indexOf(',') !== -1 ? s.replace(/,/g, '').trim() : s.trim());
-          return isNaN(num) ? 0 : num;
-        }
-        const dateCache = new Map();
-        function parseSafeDate(raw) {
-          if (raw === undefined || raw === null || raw === '') return { dateStr: '', yearStr: '' };
-          const cached = dateCache.get(raw);
-          if (cached !== undefined) return cached;
-          let res;
-          if (typeof raw === 'number' && raw > 25000 && raw < 75000) {
-            const d = new Date((Math.floor(raw) - 25569) * 86400000);
+    // 100万+行级超快流式解析引擎：独立函数序列化(零转义风险) + 原生ZIP流式解压(DecompressionStream) + indexOf极速XML/CSV行级直读 + 零拷贝TypedArray回传
+    function excelWorkerMain() {
+      function cleanCode(val) {
+        if (val === undefined || val === null || val === '') return '';
+        if (typeof val === 'number') return String(val);
+        return String(val).trim().replace(/\.0+$/, '').toUpperCase();
+      }
+      function cleanSize(val) {
+        if (val === undefined || val === null || val === '') return '';
+        if (typeof val === 'number') return String(val);
+        return String(val).trim().replace(/\.0+$/, '');
+      }
+      function parseSafeNumber(val) {
+        if (typeof val === 'number') return isNaN(val) ? 0 : val;
+        if (!val) return 0;
+        const s = String(val);
+        const num = parseFloat(s.indexOf(',') !== -1 ? s.replace(/,/g, '').trim() : s.trim());
+        return isNaN(num) ? 0 : num;
+      }
+      const dateCache = new Map();
+      function parseSafeDate(raw, is1904) {
+        if (raw === undefined || raw === null || raw === '') return { dateStr: '', yearStr: '' };
+        const cacheKey = is1904 ? ('4:' + raw) : raw;
+        const cached = dateCache.get(cacheKey);
+        if (cached !== undefined) return cached;
+        let res;
+        if (typeof raw === 'number') {
+          if (raw > 25000 && raw < 75000) {
+            const baseOffset = is1904 ? 24107 : 25569;
+            const d = new Date((Math.floor(raw) - baseOffset) * 86400000);
             const y = d.getUTCFullYear();
             const m = String(d.getUTCMonth() + 1).padStart(2, '0');
             const day = String(d.getUTCDate()).padStart(2, '0');
             res = { dateStr: y + '-' + m + '-' + day, yearStr: String(y) };
+          } else if (raw >= 19000101 && raw <= 21991231) {
+            const s8 = String(Math.floor(raw));
+            const y = s8.substring(0, 4);
+            res = { dateStr: y + '-' + s8.substring(4, 6) + '-' + s8.substring(6, 8), yearStr: y };
           } else {
-            const s = String(raw).trim().split(/\\s+/)[0].replace(/[./年月]/g, '-').replace(/日/g, '');
-            if (s.length === 10 && s.charCodeAt(4) === 45 && s.charCodeAt(7) === 45) {
-              res = { dateStr: s, yearStr: s.substring(0, 4) };
+            const s = String(raw);
+            res = { dateStr: s, yearStr: s.substring(0, 4) || '' };
+          }
+        } else {
+          const s = String(raw).trim().split(/\s+/)[0].replace(/[./年月]/g, '-').replace(/日/g, '');
+          if (s.length === 10 && s.charCodeAt(4) === 45 && s.charCodeAt(7) === 45) {
+            res = { dateStr: s, yearStr: s.substring(0, 4) };
+          } else if (/^\d{8}$/.test(s)) {
+            const y = s.substring(0, 4);
+            res = { dateStr: y + '-' + s.substring(4, 6) + '-' + s.substring(6, 8), yearStr: y };
+          } else {
+            const parts = s.split('-');
+            if (parts.length >= 3 && parts[0].length === 4) {
+              const y = parts[0];
+              const m = parts[1].padStart(2, '0');
+              const d = parts[2].substring(0, 2).padStart(2, '0');
+              res = { dateStr: y + '-' + m + '-' + d, yearStr: y };
             } else {
-              const parts = s.split('-');
-              if (parts.length >= 3 && parts[0].length === 4) {
-                const y = parts[0];
-                const m = parts[1].padStart(2, '0');
-                const d = parts[2].substring(0, 2).padStart(2, '0');
-                res = { dateStr: y + '-' + m + '-' + d, yearStr: y };
-              } else {
-                res = { dateStr: s, yearStr: s.substring(0, 4) || '' };
+              res = { dateStr: s, yearStr: s.substring(0, 4) || '' };
+            }
+          }
+        }
+        if (dateCache.size < 30000) dateCache.set(cacheKey, res);
+        return res;
+      }
+      function findColIdx(headers, names) {
+        for (let i = 0; i < names.length; i++) {
+          const idx = headers.indexOf(names[i]);
+          if (idx !== -1) return idx;
+        }
+        for (let i = 0; i < headers.length; i++) {
+          const h = headers[i];
+          if (h && names.some(n => h.indexOf(n) !== -1)) return i;
+        }
+        return -1;
+      }
+      function decodeXmlEntities(s) {
+        if (!s || s.indexOf('&') === -1) return s;
+        return s
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/&quot;/g, '"')
+          .replace(/&apos;/g, "'")
+          .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+          .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
+          .replace(/&amp;/g, '&');
+      }
+      function colRefToIndex(ref, start, end) {
+        let idx = 0;
+        for (let i = start; i < end; i++) {
+          const cc = ref.charCodeAt(i);
+          if (cc >= 65 && cc <= 90) {
+            idx = idx * 26 + (cc - 64);
+          } else if (cc >= 97 && cc <= 122) {
+            idx = idx * 26 + (cc - 96);
+          } else {
+            break;
+          }
+        }
+        return idx - 1;
+      }
+
+      // ====== 原生 PKZIP 解析器（支持 Zip64 与百万行超大 .xlsx） ======
+      function parseZipDirectory(uint8) {
+        const dv = new DataView(uint8.buffer, uint8.byteOffset, uint8.byteLength);
+        const minOffset = Math.max(0, uint8.byteLength - 65557);
+        let eocdOffset = -1;
+        for (let i = uint8.byteLength - 22; i >= minOffset; i--) {
+          if (dv.getUint32(i, true) === 0x06054b50) {
+            eocdOffset = i;
+            break;
+          }
+        }
+        if (eocdOffset === -1) throw new Error('Invalid ZIP EOCD');
+        let totalEntries = dv.getUint16(eocdOffset + 10, true);
+        let cdOffset = dv.getUint32(eocdOffset + 16, true);
+        if (cdOffset === 0xFFFFFFFF || totalEntries === 0xFFFF) {
+          const locOff = eocdOffset - 20;
+          if (locOff >= 0 && dv.getUint32(locOff, true) === 0x07064b50) {
+            const z64Off = Number(dv.getBigUint64(locOff + 8, true));
+            if (dv.getUint32(z64Off, true) === 0x06064b50) {
+              totalEntries = Number(dv.getBigUint64(z64Off + 32, true));
+              cdOffset = Number(dv.getBigUint64(z64Off + 48, true));
+            }
+          }
+        }
+
+        const entries = new Map();
+        const td = new TextDecoder('utf-8');
+        let ptr = cdOffset;
+        for (let i = 0; i < totalEntries && ptr + 46 <= uint8.byteLength; i++) {
+          if (dv.getUint32(ptr, true) !== 0x02014b50) break;
+          const method = dv.getUint16(ptr + 10, true);
+          let compSize = dv.getUint32(ptr + 20, true);
+          let uncompSize = dv.getUint32(ptr + 24, true);
+          const nameLen = dv.getUint16(ptr + 28, true);
+          const extraLen = dv.getUint16(ptr + 30, true);
+          const commentLen = dv.getUint16(ptr + 32, true);
+          let localOffset = dv.getUint32(ptr + 42, true);
+          const rawName = td.decode(uint8.subarray(ptr + 46, ptr + 46 + nameLen)).replace(/\\/g, '/');
+
+          if ((compSize === 0xFFFFFFFF || uncompSize === 0xFFFFFFFF || localOffset === 0xFFFFFFFF) && extraLen > 0) {
+            let exPtr = ptr + 46 + nameLen;
+            const exEnd = exPtr + extraLen;
+            while (exPtr + 4 <= exEnd) {
+              const tag = dv.getUint16(exPtr, true);
+              const sz = dv.getUint16(exPtr + 2, true);
+              if (tag === 0x0001) {
+                let valPtr = exPtr + 4;
+                if (uncompSize === 0xFFFFFFFF && valPtr + 8 <= exPtr + 4 + sz) { uncompSize = Number(dv.getBigUint64(valPtr, true)); valPtr += 8; }
+                if (compSize === 0xFFFFFFFF && valPtr + 8 <= exPtr + 4 + sz) { compSize = Number(dv.getBigUint64(valPtr, true)); valPtr += 8; }
+                if (localOffset === 0xFFFFFFFF && valPtr + 8 <= exPtr + 4 + sz) { localOffset = Number(dv.getBigUint64(valPtr, true)); }
+                break;
               }
-            }
-          }
-          if (dateCache.size < 20000) dateCache.set(raw, res);
-          return res;
-        }
-        function findColIdx(headers, names) {
-          for (let i = 0; i < names.length; i++) {
-            const idx = headers.indexOf(names[i]);
-            if (idx !== -1) return idx;
-          }
-          for (let i = 0; i < headers.length; i++) {
-            const h = headers[i];
-            if (h && names.some(n => h.indexOf(n) !== -1)) return i;
-          }
-          return -1;
-        }
-        function decodeXmlEntities(s) {
-          if (!s || s.indexOf('&') === -1) return s;
-          return s
-            .replace(/&lt;/g, '<')
-            .replace(/&gt;/g, '>')
-            .replace(/&quot;/g, '"')
-            .replace(/&apos;/g, "'")
-            .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
-            .replace(/&#(\\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
-            .replace(/&amp;/g, '&');
-        }
-        function colRefToIndex(ref) {
-          let idx = 0;
-          for (let i = 0; i < ref.length; i++) {
-            const cc = ref.charCodeAt(i);
-            if (cc >= 65 && cc <= 90) {
-              idx = idx * 26 + (cc - 64);
-            } else if (cc >= 97 && cc <= 122) {
-              idx = idx * 26 + (cc - 96);
-            } else {
-              break;
-            }
-          }
-          return idx - 1;
-        }
-
-        // ====== 原生 PKZIP 解析器（支持百万行超大 .xlsx） ======
-        function parseZipDirectory(uint8) {
-          const dv = new DataView(uint8.buffer, uint8.byteOffset, uint8.byteLength);
-          const minOffset = Math.max(0, uint8.byteLength - 65557);
-          let eocdOffset = -1;
-          for (let i = uint8.byteLength - 22; i >= minOffset; i--) {
-            if (dv.getUint32(i, true) === 0x06054b50) {
-              eocdOffset = i;
-              break;
-            }
-          }
-          if (eocdOffset === -1) throw new Error('Invalid ZIP EOCD');
-          let totalEntries = dv.getUint16(eocdOffset + 10, true);
-          let cdOffset = dv.getUint32(eocdOffset + 16, true);
-          if (cdOffset === 0xFFFFFFFF || totalEntries === 0xFFFF) {
-            // Zip64 EOCD Locator
-            const locOff = eocdOffset - 20;
-            if (locOff >= 0 && dv.getUint32(locOff, true) === 0x07064b50) {
-              const z64Off = Number(dv.getBigUint64(locOff + 8, true));
-              if (dv.getUint32(z64Off, true) === 0x06064b50) {
-                totalEntries = Number(dv.getBigUint64(z64Off + 32, true));
-                cdOffset = Number(dv.getBigUint64(z64Off + 48, true));
-              }
+              exPtr += 4 + sz;
             }
           }
 
-          const entries = new Map();
-          const td = new TextDecoder('utf-8');
-          let ptr = cdOffset;
-          for (let i = 0; i < totalEntries && ptr + 46 <= uint8.byteLength; i++) {
-            if (dv.getUint32(ptr, true) !== 0x02014b50) break;
-            const method = dv.getUint16(ptr + 10, true);
-            let compSize = dv.getUint32(ptr + 20, true);
-            let uncompSize = dv.getUint32(ptr + 24, true);
-            const nameLen = dv.getUint16(ptr + 28, true);
-            const extraLen = dv.getUint16(ptr + 30, true);
-            const commentLen = dv.getUint16(ptr + 32, true);
-            let localOffset = dv.getUint32(ptr + 42, true);
-            const name = td.decode(uint8.subarray(ptr + 46, ptr + 46 + nameLen));
-
-            if ((compSize === 0xFFFFFFFF || uncompSize === 0xFFFFFFFF || localOffset === 0xFFFFFFFF) && extraLen > 0) {
-              let exPtr = ptr + 46 + nameLen;
-              const exEnd = exPtr + extraLen;
-              while (exPtr + 4 <= exEnd) {
-                const tag = dv.getUint16(exPtr, true);
-                const sz = dv.getUint16(exPtr + 2, true);
-                if (tag === 0x0001) {
-                  let valPtr = exPtr + 4;
-                  if (uncompSize === 0xFFFFFFFF && valPtr + 8 <= exPtr + 4 + sz) { uncompSize = Number(dv.getBigUint64(valPtr, true)); valPtr += 8; }
-                  if (compSize === 0xFFFFFFFF && valPtr + 8 <= exPtr + 4 + sz) { compSize = Number(dv.getBigUint64(valPtr, true)); valPtr += 8; }
-                  if (localOffset === 0xFFFFFFFF && valPtr + 8 <= exPtr + 4 + sz) { localOffset = Number(dv.getBigUint64(valPtr, true)); }
-                  break;
-                }
-                exPtr += 4 + sz;
-              }
-            }
-
-            entries.set(name, { name, method, compSize, uncompSize, localOffset });
-            ptr += 46 + nameLen + extraLen + commentLen;
-          }
-          return entries;
+          entries.set(rawName.toLowerCase(), { name: rawName, method, compSize, uncompSize, localOffset });
+          ptr += 46 + nameLen + extraLen + commentLen;
         }
+        return entries;
+      }
 
-        function getZipEntrySlice(uint8, entry) {
-          const dv = new DataView(uint8.buffer, uint8.byteOffset, uint8.byteLength);
-          const off = entry.localOffset;
-          if (dv.getUint32(off, true) !== 0x04034b50) throw new Error('Invalid local header: ' + entry.name);
-          const nameLen = dv.getUint16(off + 26, true);
-          const extraLen = dv.getUint16(off + 28, true);
-          const dataStart = off + 30 + nameLen + extraLen;
-          return uint8.subarray(dataStart, dataStart + entry.compSize);
-        }
+      function getZipEntrySlice(uint8, entry) {
+        const dv = new DataView(uint8.buffer, uint8.byteOffset, uint8.byteLength);
+        const off = entry.localOffset;
+        if (dv.getUint32(off, true) !== 0x04034b50) throw new Error('Invalid local header: ' + entry.name);
+        const nameLen = dv.getUint16(off + 26, true);
+        const extraLen = dv.getUint16(off + 28, true);
+        const dataStart = off + 30 + nameLen + extraLen;
+        return uint8.subarray(dataStart, dataStart + entry.compSize);
+      }
 
-        async function streamZipEntryText(uint8, entry, onChunk) {
-          const slice = getZipEntrySlice(uint8, entry);
-          if (entry.method === 0) {
-            const decoder = new TextDecoder('utf-8');
-            const CHUNK = 2 * 1024 * 1024;
-            for (let i = 0; i < slice.length; i += CHUNK) {
-              const end = Math.min(i + CHUNK, slice.length);
-              const text = decoder.decode(slice.subarray(i, end), { stream: end < slice.length });
-              if (text) await onChunk(text);
-            }
-            return;
-          }
-          if (entry.method !== 8) throw new Error('Unsupported ZIP compression: ' + entry.method);
-          const ds = new DecompressionStream('deflate-raw');
-          const writer = ds.writable.getWriter();
-          const reader = ds.readable.getReader();
+      async function streamZipEntryText(uint8, entry, onChunk) {
+        const slice = getZipEntrySlice(uint8, entry);
+        if (entry.method === 0) {
           const decoder = new TextDecoder('utf-8');
-          const feedPromise = (async () => {
-            const FEED = 1024 * 1024;
+          const CHUNK = 2 * 1024 * 1024;
+          for (let i = 0; i < slice.length; i += CHUNK) {
+            const end = Math.min(i + CHUNK, slice.length);
+            const text = decoder.decode(slice.subarray(i, end), { stream: end < slice.length });
+            if (text) await onChunk(text);
+          }
+          return;
+        }
+        if (entry.method !== 8) throw new Error('Unsupported ZIP compression: ' + entry.method);
+        let ds = null;
+        if (typeof DecompressionStream !== 'undefined') {
+          try {
+            ds = new DecompressionStream('deflate-raw');
+          } catch (e) {
+            ds = null;
+          }
+        }
+        if (!ds) {
+          if (typeof fflate === 'undefined') {
+            importScripts('https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js');
+          }
+          const decoder = new TextDecoder('utf-8');
+          let inflateErr = null;
+          const inflator = new fflate.Inflate((chunk, final) => {
+            if (chunk && chunk.byteLength) {
+              const txt = decoder.decode(chunk, { stream: !final });
+              if (txt) onChunk(txt);
+            } else if (final) {
+              const tail = decoder.decode();
+              if (tail) onChunk(tail);
+            }
+          });
+          const FEED = 256 * 1024;
+          for (let i = 0; i < slice.length; i += FEED) {
+            const end = Math.min(i + FEED, slice.length);
+            inflator.push(slice.subarray(i, end), end >= slice.length);
+          }
+          if (inflateErr) throw inflateErr;
+          return;
+        }
+        const writer = ds.writable.getWriter();
+        const reader = ds.readable.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let feedErr = null;
+        const feedPromise = (async () => {
+          try {
+            const FEED = 256 * 1024;
             for (let i = 0; i < slice.length; i += FEED) {
               await writer.write(slice.subarray(i, Math.min(i + FEED, slice.length)));
             }
             await writer.close();
-          })();
-          while (true) {
-            const { value, done } = await reader.read();
-            if (done) break;
-            if (value && value.byteLength) {
-              const text = decoder.decode(value, { stream: true });
-              if (text) await onChunk(text);
-            }
+          } catch (e) {
+            feedErr = e;
           }
-          const tail = decoder.decode();
-          if (tail) await onChunk(tail);
-          await feedPromise;
+        })();
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (value && value.byteLength) {
+            const text = decoder.decode(value, { stream: true });
+            if (text) await onChunk(text);
+          }
         }
+        const tail = decoder.decode();
+        if (tail) await onChunk(tail);
+        await feedPromise;
+        if (feedErr) throw feedErr;
+      }
 
-        async function readZipEntryText(uint8, entry) {
-          const parts = [];
-          await streamZipEntryText(uint8, entry, (chunk) => { parts.push(chunk); });
-          return parts.join('');
+      async function readZipEntryText(uint8, entry) {
+        const parts = [];
+        await streamZipEntryText(uint8, entry, (chunk) => { parts.push(chunk); });
+        return parts.join('');
+      }
+
+      // 提取 <t> / <ns:t> 文本（忽略 <rPh> 拼音注音）
+      const RPH_RE = /<(?:[A-Za-z0-9_]+:)?rPh\b[\s\S]*?<\/(?:[A-Za-z0-9_]+:)?rPh>/g;
+      const T_TAG_RE = /<(?:[A-Za-z0-9_]+:)?t(?:\s[^>]*)?>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?t>/g;
+      function extractTextRuns(xmlFrag) {
+        if (!xmlFrag) return '';
+        const cleaned = xmlFrag.indexOf('rPh') !== -1 ? xmlFrag.replace(RPH_RE, '') : xmlFrag;
+        let out = '';
+        T_TAG_RE.lastIndex = 0;
+        let m;
+        while ((m = T_TAG_RE.exec(cleaned)) !== null) {
+          out += decodeXmlEntities(m[1]);
         }
+        return out;
+      }
 
-        // ====== 流式 sharedStrings.xml 解析 ======
-        async function parseSharedStringsStream(uint8, entry) {
-          const sst = [];
-          if (!entry) return sst;
-          let carry = '';
-          const siRe = /<si(?:\s[^>]*)?>([\s\S]*?)<\/si>|<si\s*\/>/g;
-          const tRe = /<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g;
-          await streamZipEntryText(uint8, entry, (chunk) => {
-            carry += chunk;
-            let lastEnd = 0;
-            siRe.lastIndex = 0;
-            let m;
-            while ((m = siRe.exec(carry)) !== null) {
-              lastEnd = siRe.lastIndex;
-              const inner = m[1];
-              if (!inner) {
-                sst.push('');
+      // ====== 流式 sharedStrings.xml 解析（支持命名空间前缀与超大字典） ======
+      async function parseSharedStringsStream(uint8, entry) {
+        const sst = [];
+        if (!entry) return sst;
+        let carry = '';
+        let openTag = null; // '<si' or '<x:si'
+        let closeTag = null;
+        await streamZipEntryText(uint8, entry, (chunk) => {
+          carry += chunk;
+          if (!openTag) {
+            const nsMatch = /<([A-Za-z0-9_]+:)?si(?:\s|>|\/)/.exec(carry);
+            if (!nsMatch) {
+              if (carry.length > 65536) carry = carry.slice(-1024);
+              return;
+            }
+            const prefix = nsMatch[1] || '';
+            openTag = '<' + prefix + 'si';
+            closeTag = '</' + prefix + 'si>';
+          }
+          let pos = 0;
+          const len = carry.length;
+          while (pos < len) {
+            const start = carry.indexOf(openTag, pos);
+            if (start === -1) {
+              carry = carry.slice(Math.max(pos, len - 32));
+              return;
+            }
+            const nextCh = carry.charCodeAt(start + openTag.length);
+            if (nextCh !== 62 && nextCh !== 32 && nextCh !== 47 && nextCh !== 9 && nextCh !== 10 && nextCh !== 13) {
+              pos = start + openTag.length;
+              continue;
+            }
+            const gt = carry.indexOf('>', start + openTag.length);
+            if (gt === -1) {
+              carry = carry.slice(start);
+              return;
+            }
+            if (carry.charCodeAt(gt - 1) === 47) {
+              sst.push('');
+              pos = gt + 1;
+              continue;
+            }
+            const end = carry.indexOf(closeTag, gt + 1);
+            if (end === -1) {
+              carry = carry.slice(start);
+              return;
+            }
+            sst.push(extractTextRuns(carry.slice(gt + 1, end)));
+            pos = end + closeTag.length;
+          }
+          carry = '';
+        });
+        return sst;
+      }
+
+      // ====== 极速 indexOf 流式 Worksheet <row> 解析（支持 100万+ 行零回溯、低内存） ======
+      async function streamWorksheetRows(uint8, entry, sst, onHeader, onRow) {
+        let carry = '';
+        let headerDone = false;
+        let neededCols = null; // Uint8Array bitmap or null
+        let maxNeededCol = -1;
+        let rowIdx = 0;
+        let rowOpen = null;
+        let rowClose = null;
+        let cellOpen = null;
+        let cellClose = null;
+        let vOpen = null;
+        let vClose = null;
+
+        function parseRowBody(body) {
+          const rowArr = [];
+          let seqCol = 0;
+          let pos = 0;
+          const blen = body.length;
+          const cOpenLen = cellOpen.length;
+          const cCloseLen = cellClose.length;
+          const vOpenLen = vOpen.length;
+
+          while (pos < blen) {
+            const cStart = body.indexOf(cellOpen, pos);
+            if (cStart === -1) break;
+            const after = body.charCodeAt(cStart + cOpenLen);
+            if (after !== 62 && after !== 32 && after !== 47 && after !== 9 && after !== 10 && after !== 13) {
+              pos = cStart + cOpenLen;
+              continue;
+            }
+            const gt = body.indexOf('>', cStart + cOpenLen);
+            if (gt === -1) break;
+
+            // 解析 r="AB123" 与 t="s"
+            let colIdx = seqCol;
+            let cellType = '';
+            if (gt > cStart + cOpenLen) {
+              const rPos = body.indexOf('r="', cStart + cOpenLen);
+              if (rPos !== -1 && rPos < gt) {
+                const rValStart = rPos + 3;
+                const rValEnd = body.indexOf('"', rValStart);
+                if (rValEnd !== -1 && rValEnd < gt) {
+                  colIdx = colRefToIndex(body, rValStart, rValEnd);
+                }
+              }
+              const tPos = body.indexOf('t="', cStart + cOpenLen);
+              if (tPos !== -1 && tPos < gt) {
+                const tValStart = tPos + 3;
+                const tValEnd = body.indexOf('"', tValStart);
+                if (tValEnd !== -1 && tValEnd < gt) {
+                  cellType = body.slice(tValStart, tValEnd);
+                }
+              }
+            }
+            seqCol = colIdx + 1;
+
+            // 自闭合空单元格 <c r="A1"/>
+            if (body.charCodeAt(gt - 1) === 47) {
+              pos = gt + 1;
+              continue;
+            }
+
+            const cEnd = body.indexOf(cellClose, gt + 1);
+            if (cEnd === -1) break;
+            pos = cEnd + cCloseLen;
+
+            // 仅解析业务需要的列，跳过无关列
+            if (headerDone && neededCols !== null) {
+              if (colIdx < 0 || colIdx > maxNeededCol || !neededCols[colIdx]) {
                 continue;
               }
-              let str = '';
-              tRe.lastIndex = 0;
-              let tm;
-              while ((tm = tRe.exec(inner)) !== null) {
-                str += decodeXmlEntities(tm[1]);
-              }
-              sst.push(str);
             }
-            if (lastEnd > 0) {
-              carry = carry.slice(lastEnd);
-            } else if (carry.length > 4 * 1024 * 1024) {
-              const siPos = carry.lastIndexOf('<si');
-              if (siPos > 0) carry = carry.slice(siPos);
-            }
-          });
-          return sst;
-        }
 
-        // ====== 流式 Worksheet <row> 解析（支持百万行零爆内存） ======
-        async function streamWorksheetRows(uint8, entry, sst, onHeader, onRow) {
-          let carry = '';
-          let headerDone = false;
-          let neededCols = null; // Set<number> or null (read all)
-          let rowIdx = 0;
-          const rowRe = /<row\b[^>]*?(?:\/>|>([\s\S]*?)<\/row>)/g;
-          const cellRe = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
-          const vRe = /<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/;
-          const isTRe = /<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g;
-          const rAttrRe = /\br="([A-Za-z]+)\d+"/;
-          const tAttrRe = /\bt="([^"]+)"/;
-
-          await streamZipEntryText(uint8, entry, (chunk) => {
-            carry += chunk;
-            let lastEnd = 0;
-            rowRe.lastIndex = 0;
-            let rm;
-            while ((rm = rowRe.exec(carry)) !== null) {
-              lastEnd = rowRe.lastIndex;
-              const rowBody = rm[1];
-              if (!rowBody) continue;
-              const rowArr = [];
-              let seqCol = 0;
-              cellRe.lastIndex = 0;
-              let cm;
-              while ((cm = cellRe.exec(rowBody)) !== null) {
-                const attrs = cm[1];
-                const body = cm[2];
-                let colIdx = seqCol;
-                const rMatch = rAttrRe.exec(attrs);
-                if (rMatch) {
-                  colIdx = colRefToIndex(rMatch[1]);
-                }
-                seqCol = colIdx + 1;
-
-                if (body === undefined || (headerDone && neededCols && !neededCols.has(colIdx))) {
-                  continue;
-                }
-
-                const tMatch = tAttrRe.exec(attrs);
-                const cellType = tMatch ? tMatch[1] : '';
-                let val = '';
-                if (cellType === 'inlineStr') {
-                  isTRe.lastIndex = 0;
-                  let tm;
-                  while ((tm = isTRe.exec(body)) !== null) {
-                    val += decodeXmlEntities(tm[1]);
-                  }
-                } else {
-                  const vm = vRe.exec(body);
-                  if (vm) {
-                    const rawV = vm[1];
+            let val = '';
+            if (cellType === 'inlineStr') {
+              val = extractTextRuns(body.slice(gt + 1, cEnd));
+            } else {
+              const vStart = body.indexOf(vOpen, gt + 1);
+              if (vStart !== -1 && vStart < cEnd) {
+                const vGt = body.indexOf('>', vStart + vOpenLen);
+                if (vGt !== -1 && vGt < cEnd) {
+                  const vEnd = body.indexOf(vClose, vGt + 1);
+                  if (vEnd !== -1 && vEnd <= cEnd) {
+                    const rawV = body.slice(vGt + 1, vEnd);
                     if (cellType === 's') {
                       const sIdx = parseInt(rawV, 10);
                       val = (sIdx >= 0 && sIdx < sst.length) ? sst[sIdx] : '';
@@ -3431,180 +3542,874 @@
                     }
                   }
                 }
-                rowArr[colIdx] = val;
-              }
-
-              if (!headerDone) {
-                headerDone = true;
-                neededCols = onHeader(rowArr);
-              } else {
-                onRow(rowArr, ++rowIdx);
               }
             }
-            if (lastEnd > 0) {
-              carry = carry.slice(lastEnd);
-            } else if (carry.length > 4 * 1024 * 1024) {
-              const rPos = carry.lastIndexOf('<row');
-              if (rPos > 0) carry = carry.slice(rPos);
-            }
-          });
+            if (colIdx >= 0) rowArr[colIdx] = val;
+          }
+          return rowArr;
         }
 
-        function parseWorkbookManifest(wbXml, relsXml) {
-          const relMap = new Map();
-          const relRe = /<Relationship\b([^>]+)\/?>/g;
-          let m;
-          while ((m = relRe.exec(relsXml)) !== null) {
-            const attrs = m[1];
-            const idM = /\bId="([^"]+)"/.exec(attrs);
-            const tgtM = /\bTarget="([^"]+)"/.exec(attrs);
-            if (idM && tgtM) {
-              let target = tgtM[1].replace(/\\/g, '/');
-              if (target.startsWith('/')) target = target.slice(1);
-              if (!target.startsWith('xl/')) target = 'xl/' + target;
-              relMap.set(idM[1], target);
+        await streamZipEntryText(uint8, entry, (chunk) => {
+          carry += chunk;
+          if (!rowOpen) {
+            const nsMatch = /<([A-Za-z0-9_]+:)?row(?:\s|>|\/)/.exec(carry);
+            if (!nsMatch) {
+              if (carry.length > 131072) carry = carry.slice(-1024);
+              return;
             }
-          }
-          const sheets = [];
-          const shRe = /<sheet\b([^>]+)\/?>/g;
-          while ((m = shRe.exec(wbXml)) !== null) {
-            const attrs = m[1];
-            const nameM = /\bname="([^"]+)"/.exec(attrs);
-            const ridM = /\b(?:r:)?id="([^"]+)"/.exec(attrs);
-            if (nameM && ridM) {
-              const name = decodeXmlEntities(nameM[1]);
-              const path = relMap.get(ridM[1]);
-              if (path) sheets.push({ name, path });
-            }
-          }
-          return sheets;
-        }
-
-        // ====== 零拷贝 TypedArray 打包器（大幅降低 postMessage 与主线程内存） ======
-        function packSalesPreAgg(salesPreAgg) {
-          const count = salesPreAgg.size;
-          const uCodeDict = [];
-          const uCodeMap = new Map();
-          const colorDict = [];
-          const colorMap = new Map();
-          const sizeDict = [];
-          const sizeMap = new Map();
-          const storeDict = [];
-          const storeMap = new Map();
-          const dateDict = [];
-          const dateMap = new Map();
-
-          const intern = (arr, map, val) => {
-            let idx = map.get(val);
-            if (idx === undefined) {
-              idx = arr.length;
-              arr.push(val);
-              map.set(val, idx);
-            }
-            return idx;
-          };
-
-          const uIdx = new Uint32Array(count);
-          const cIdx = new Uint32Array(count);
-          const sIdx = new Uint32Array(count);
-          const stIdx = new Uint32Array(count);
-          const dIdx = new Uint32Array(count);
-          const salesArr = new Float64Array(count);
-
-          let i = 0;
-          for (const item of salesPreAgg.values()) {
-            uIdx[i] = intern(uCodeDict, uCodeMap, item.uCode);
-            cIdx[i] = intern(colorDict, colorMap, item.color);
-            sIdx[i] = intern(sizeDict, sizeMap, item.size);
-            stIdx[i] = intern(storeDict, storeMap, item.storeClass);
-            dIdx[i] = intern(dateDict, dateMap, item.dateStr);
-            salesArr[i] = item.sales;
-            i++;
+            const prefix = nsMatch[1] || '';
+            rowOpen = '<' + prefix + 'row';
+            rowClose = '</' + prefix + 'row>';
+            cellOpen = '<' + prefix + 'c';
+            cellClose = '</' + prefix + 'c>';
+            vOpen = '<' + prefix + 'v';
+            vClose = '</' + prefix + 'v>';
           }
 
-          return {
-            packedSales: {
-              count,
-              uCodeDict,
-              colorDict,
-              sizeDict,
-              storeDict,
-              dateDict,
-              uIdx,
-              cIdx,
-              sIdx,
-              stIdx,
-              dIdx,
-              salesArr
-            },
-            transferables: [uIdx.buffer, cIdx.buffer, sIdx.buffer, stIdx.buffer, dIdx.buffer, salesArr.buffer]
-          };
-        }
+          let pos = 0;
+          const len = carry.length;
+          const rOpenLen = rowOpen.length;
+          const rCloseLen = rowClose.length;
 
-        // ====== 流式 CSV 解析器（支持百万至数百万行 CSV） ======
-        function parseCsvLine(line) {
-          const out = [];
-          let cur = '';
-          let inQ = false;
-          for (let i = 0; i < line.length; i++) {
-            const ch = line.charCodeAt(i);
-            if (inQ) {
-              if (ch === 34) {
-                if (i + 1 < line.length && line.charCodeAt(i + 1) === 34) {
-                  cur += '"';
-                  i++;
-                } else {
-                  inQ = false;
-                }
-              } else {
-                cur += line[i];
+          while (pos < len) {
+            const start = carry.indexOf(rowOpen, pos);
+            if (start === -1) {
+              carry = carry.slice(Math.max(pos, len - 32));
+              return;
+            }
+            const nextCh = carry.charCodeAt(start + rOpenLen);
+            if (nextCh !== 62 && nextCh !== 32 && nextCh !== 47 && nextCh !== 9 && nextCh !== 10 && nextCh !== 13) {
+              pos = start + rOpenLen;
+              continue;
+            }
+            const gt = carry.indexOf('>', start + rOpenLen);
+            if (gt === -1) {
+              carry = carry.slice(start);
+              return;
+            }
+            if (carry.charCodeAt(gt - 1) === 47) {
+              pos = gt + 1;
+              continue;
+            }
+            const end = carry.indexOf(rowClose, gt + 1);
+            if (end === -1) {
+              carry = carry.slice(start);
+              return;
+            }
+            const rowBody = carry.slice(gt + 1, end);
+            pos = end + rCloseLen;
+
+            const rowArr = parseRowBody(rowBody);
+            if (!headerDone) {
+              if (rowArr.length === 0) continue;
+              headerDone = true;
+              const colSet = onHeader(rowArr);
+              if (colSet && colSet.size > 0) {
+                let maxC = 0;
+                colSet.forEach(c => { if (c > maxC) maxC = c; });
+                maxNeededCol = maxC;
+                neededCols = new Uint8Array(maxC + 1);
+                colSet.forEach(c => { if (c >= 0) neededCols[c] = 1; });
               }
             } else {
-              if (ch === 34) {
-                inQ = true;
-              } else if (ch === 44) {
-                out.push(cur);
-                cur = '';
+              onRow(rowArr, ++rowIdx);
+            }
+          }
+          carry = '';
+        });
+      }
+
+      function normalizeZipPath(target) {
+        let p = String(target || '').replace(/\\/g, '/').trim();
+        if (p.startsWith('/')) p = p.slice(1);
+        else if (!p.toLowerCase().startsWith('xl/')) p = 'xl/' + p;
+        const parts = [];
+        p.split('/').forEach(seg => {
+          if (!seg || seg === '.') return;
+          if (seg === '..') parts.pop();
+          else parts.push(seg);
+        });
+        return parts.join('/').toLowerCase();
+      }
+
+      function parseWorkbookManifest(wbXml, relsXml) {
+        const is1904 = /date1904\s*=\s*["'](1|true)["']/i.test(wbXml);
+        const relMap = new Map();
+        const relRe = /<(?:[A-Za-z0-9_]+:)?Relationship\b([^>]+)\/?>/g;
+        let m;
+        while ((m = relRe.exec(relsXml)) !== null) {
+          const attrs = m[1];
+          const idM = /\bId=["']([^"']+)["']/.exec(attrs);
+          const tgtM = /\bTarget=["']([^"']+)["']/.exec(attrs);
+          if (idM && tgtM) {
+            relMap.set(idM[1], normalizeZipPath(tgtM[1]));
+          }
+        }
+        const sheets = [];
+        const shRe = /<(?:[A-Za-z0-9_]+:)?sheet\b([^>]+)\/?>/g;
+        while ((m = shRe.exec(wbXml)) !== null) {
+          const attrs = m[1];
+          const nameM = /\bname=["']([^"']+)["']/.exec(attrs);
+          const ridM = /\b(?:[A-Za-z0-9_]+:)?id=["']([^"']+)["']/.exec(attrs);
+          if (nameM && ridM) {
+            const name = decodeXmlEntities(nameM[1]);
+            const path = relMap.get(ridM[1]);
+            if (path) sheets.push({ name, path });
+          }
+        }
+        return { sheets, is1904 };
+      }
+
+      // ====== 零拷贝 TypedArray 打包器（低内存 Map<string, number> -> TypedArray） ======
+      function packSalesPreAgg(salesPreAgg) {
+        const count = salesPreAgg.size;
+        const uCodeDict = [];
+        const uCodeMap = new Map();
+        const colorDict = [];
+        const colorMap = new Map();
+        const sizeDict = [];
+        const sizeMap = new Map();
+        const storeDict = [];
+        const storeMap = new Map();
+        const dateDict = [];
+        const dateMap = new Map();
+
+        const intern = (arr, map, val) => {
+          let idx = map.get(val);
+          if (idx === undefined) {
+            idx = arr.length;
+            arr.push(val);
+            map.set(val, idx);
+          }
+          return idx;
+        };
+
+        const uIdx = new Uint32Array(count);
+        const cIdx = new Uint32Array(count);
+        const sIdx = new Uint32Array(count);
+        const stIdx = new Uint32Array(count);
+        const dIdx = new Uint32Array(count);
+        const salesArr = new Float64Array(count);
+
+        let i = 0;
+        for (const [key, sales] of salesPreAgg) {
+          const p1 = key.indexOf('\t');
+          const p2 = key.indexOf('\t', p1 + 1);
+          const p3 = key.indexOf('\t', p2 + 1);
+          const p4 = key.indexOf('\t', p3 + 1);
+          uIdx[i] = intern(uCodeDict, uCodeMap, key.slice(0, p1));
+          cIdx[i] = intern(colorDict, colorMap, key.slice(p1 + 1, p2));
+          sIdx[i] = intern(sizeDict, sizeMap, key.slice(p2 + 1, p3));
+          stIdx[i] = intern(storeDict, storeMap, key.slice(p3 + 1, p4));
+          dIdx[i] = intern(dateDict, dateMap, key.slice(p4 + 1));
+          salesArr[i] = sales;
+          i++;
+        }
+
+        return {
+          packedSales: {
+            count,
+            uCodeDict,
+            colorDict,
+            sizeDict,
+            storeDict,
+            dateDict,
+            uIdx,
+            cIdx,
+            sIdx,
+            stIdx,
+            dIdx,
+            salesArr
+          },
+          transferables: [uIdx.buffer, cIdx.buffer, sIdx.buffer, stIdx.buffer, dIdx.buffer, salesArr.buffer]
+        };
+      }
+
+      // ====== 流式 CSV 解析器（支持百万至数百万行 CSV） ======
+      function parseCsvLine(line) {
+        const out = [];
+        let cur = '';
+        let inQ = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line.charCodeAt(i);
+          if (inQ) {
+            if (ch === 34) {
+              if (i + 1 < line.length && line.charCodeAt(i + 1) === 34) {
+                cur += '"';
+                i++;
               } else {
-                cur += line[i];
+                inQ = false;
+              }
+            } else {
+              cur += line[i];
+            }
+          } else {
+            if (ch === 34) {
+              inQ = true;
+            } else if (ch === 44) {
+              out.push(cur);
+              cur = '';
+            } else {
+              cur += line[i];
+            }
+          }
+        }
+        out.push(cur);
+        return out;
+      }
+
+      async function processCsvFileOrBuffer(file, buffer) {
+        self.postMessage({ type: 'progress', pct: 22, step: '启动百万级 CSV 流式极速解析...' });
+        let encoding = 'utf-8';
+        const sampleBuf = file ? await file.slice(0, 65536).arrayBuffer() : buffer.slice(0, 65536);
+        const sampleBytes = new Uint8Array(sampleBuf);
+        if (!(sampleBytes.length >= 3 && sampleBytes[0] === 0xEF && sampleBytes[1] === 0xBB && sampleBytes[2] === 0xBF)) {
+          try {
+            new TextDecoder('utf-8', { fatal: true }).decode(sampleBytes);
+          } catch (e) {
+            encoding = 'gb18030';
+          }
+        }
+
+        const salesPreAgg = new Map();
+        let minD = '';
+        let maxD = '';
+        let rawSalesRowCount = 0;
+        let headerParsed = false;
+        let cUni = -1, cArt = -1, cCol = -1, cSz = -1, cSt = -1, cStClass = -1, cDate = -1, cSales = -1;
+        let carry = '';
+        const totalBytes = file ? file.size : buffer.byteLength;
+        let readBytes = 0;
+        let lastReportBytes = 0;
+
+        const handleLine = (rawLine) => {
+          const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
+          if (!line) return;
+          const cols = line.indexOf('"') === -1 ? line.split(',') : parseCsvLine(line);
+          if (!headerParsed) {
+            headerParsed = true;
+            const hText = cols.map(v => String(v || '').replace(/^\uFEFF/, '').trim());
+            cUni = hText.indexOf('统一货号');
+            cArt = hText.indexOf('货号');
+            cCol = findColIdx(hText, ['颜色']);
+            cSz = findColIdx(hText, ['尺码']);
+            cSt = hText.indexOf('店铺');
+            cStClass = hText.indexOf('店铺归类');
+            cDate = findColIdx(hText, ['日期', '销售日期']);
+            cSales = findColIdx(hText, ['销量', '销售数量']);
+            return;
+          }
+          const uRaw = cUni !== -1 ? cols[cUni] : '';
+          const aRaw = cArt !== -1 ? cols[cArt] : '';
+          const uCode = cleanCode(uRaw || aRaw);
+          if (!uCode) return;
+          const color = String((cCol !== -1 ? cols[cCol] : '') || '标准色').trim();
+          const size = cleanSize((cSz !== -1 ? cols[cSz] : '') || '均码');
+          const rawStore = cSt !== -1 ? String(cols[cSt] || '').trim() : '';
+          const rawStoreClass = cStClass !== -1 ? String(cols[cStClass] || '').trim() : '';
+          const storeClass = rawStoreClass || rawStore || '全渠道';
+          const { dateStr } = parseSafeDate(cDate !== -1 ? cols[cDate] : '', false);
+          const sales = parseSafeNumber(cSales !== -1 ? cols[cSales] : 0);
+          rawSalesRowCount++;
+          if (dateStr) {
+            if (!minD || dateStr < minD) minD = dateStr;
+            if (!maxD || dateStr > maxD) maxD = dateStr;
+          }
+          const aggKey = uCode + '\t' + color + '\t' + size + '\t' + storeClass + '\t' + dateStr;
+          const prev = salesPreAgg.get(aggKey);
+          salesPreAgg.set(aggKey, prev !== undefined ? prev + sales : sales);
+        };
+
+        const decoder = new TextDecoder(encoding);
+        const processTextChunk = (txt) => {
+          carry += txt;
+          let start = 0;
+          let nl;
+          while ((nl = carry.indexOf('\n', start)) !== -1) {
+            handleLine(carry.slice(start, nl));
+            start = nl + 1;
+          }
+          if (start > 0) carry = carry.slice(start);
+        };
+
+        if (file && file.stream) {
+          const reader = file.stream().getReader();
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            readBytes += value.byteLength;
+            processTextChunk(decoder.decode(value, { stream: true }));
+            if (readBytes - lastReportBytes >= 4 * 1024 * 1024) {
+              lastReportBytes = readBytes;
+              const p = Math.min(95, 25 + Math.round((readBytes / Math.max(1, totalBytes)) * 70));
+              self.postMessage({ type: 'progress', pct: p, step: '已流式扫描 ' + rawSalesRowCount.toLocaleString() + ' 行 CSV 流水...' });
+            }
+          }
+          processTextChunk(decoder.decode());
+        } else {
+          const u8 = new Uint8Array(buffer || await file.arrayBuffer());
+          const CHUNK = 4 * 1024 * 1024;
+          for (let i = 0; i < u8.length; i += CHUNK) {
+            const end = Math.min(i + CHUNK, u8.length);
+            processTextChunk(decoder.decode(u8.subarray(i, end), { stream: end < u8.length }));
+            const p = Math.min(95, 25 + Math.round((end / Math.max(1, u8.length)) * 70));
+            self.postMessage({ type: 'progress', pct: p, step: '已流式扫描 ' + rawSalesRowCount.toLocaleString() + ' 行 CSV 流水...' });
+          }
+        }
+        if (carry.trim()) handleLine(carry);
+
+        const { packedSales, transferables } = packSalesPreAgg(salesPreAgg);
+        self.postMessage({
+          type: 'done',
+          storeMapping: [],
+          products: [],
+          codeToUnifiedEntries: [],
+          replenishmentRowCount: 0,
+          replenishmentSheetFound: false,
+          replenishmentEntries: [],
+          replenishmentChannelEntries: [],
+          stockEntries: [],
+          outEntries: [],
+          packedSales,
+          rawSalesRowCount,
+          minD,
+          maxD
+        }, transferables);
+      }
+
+      // ====== SheetJS 兜底解析（仅用于旧版 .xls 二进制或不支持 DecompressionStream 的环境） ======
+      function readCellSheetJS(row, idx) {
+        if (idx < 0 || !row || idx >= row.length) return '';
+        const c = row[idx];
+        if (c === null || c === undefined) return '';
+        if (typeof c === 'object') return c.v !== undefined ? c.v : (c.w !== undefined ? c.w : '');
+        return c;
+      }
+      function getSheetAOASheetJS(sheet) {
+        if (!sheet) return [];
+        if (Array.isArray(sheet['!data'])) return sheet['!data'];
+        return XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: '' });
+      }
+      function parseViaSheetJS(buffer) {
+        importScripts('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+        self.postMessage({ type: 'progress', pct: 30, step: '兼容模式读取工作簿...' });
+        const wb = XLSX.read(buffer, {
+          type: 'array',
+          dense: true,
+          cellStyles: false,
+          cellFormula: false,
+          cellHTML: false,
+          cellNF: false,
+          cellText: false
+        });
+        const findSheetName = (kws) => wb.SheetNames.find(n => kws.some(k => n.toLowerCase().includes(k.toLowerCase())));
+        const readSheetCell = (row, idx) => readCellSheetJS(row, idx);
+
+        const storeMapping = [];
+        const storeMapLocal = new Map();
+        const auxName = findSheetName(['辅助', '映射', 'mapping']);
+        if (auxName && wb.Sheets[auxName]) {
+          const aoa = getSheetAOASheetJS(wb.Sheets[auxName]);
+          delete wb.Sheets[auxName];
+          if (aoa.length > 1) {
+            const hRow = aoa[0];
+            const hText = [];
+            for (let c = 0; c < hRow.length; c++) hText.push(String(readSheetCell(hRow, c) || '').trim());
+            const cSt = hText.indexOf('店铺');
+            const cStClass = hText.indexOf('店铺归类');
+            if (cSt !== -1 && cStClass !== -1) {
+              for (let r = 1; r < aoa.length; r++) {
+                const row = aoa[r];
+                if (!row) continue;
+                const st = String(readSheetCell(row, cSt) || '').trim();
+                const stClass = String(readSheetCell(row, cStClass) || '').trim();
+                if (st && stClass) {
+                  storeMapLocal.set(st, stClass);
+                  storeMapping.push([st, stClass]);
+                }
               }
             }
           }
-          out.push(cur);
-          return out;
         }
 
-        async function processCsvFileOrBuffer(file, buffer) {
-          self.postMessage({ type: 'progress', pct: 22, step: '启动百万级 CSV 流式极速解析...' });
-          let encoding = 'utf-8';
-          const sampleBuf = file ? await file.slice(0, 65536).arrayBuffer() : buffer.slice(0, 65536);
-          const sampleBytes = new Uint8Array(sampleBuf);
-          if (!(sampleBytes.length >= 3 && sampleBytes[0] === 0xEF && sampleBytes[1] === 0xBB && sampleBytes[2] === 0xBF)) {
-            try {
-              new TextDecoder('utf-8', { fatal: true }).decode(sampleBytes);
-            } catch (e) {
-              encoding = 'gb18030';
+        const products = [];
+        const codeToUnifiedLocal = new Map();
+        const designByUnifiedLocal = new Map();
+        const prodName = findSheetName(['商品资料', '商品', '资料', 'product']);
+        if (prodName && wb.Sheets[prodName]) {
+          const aoa = getSheetAOASheetJS(wb.Sheets[prodName]);
+          delete wb.Sheets[prodName];
+          if (aoa.length > 1) {
+            const hRow = aoa[0];
+            const hText = [];
+            for (let c = 0; c < hRow.length; c++) hText.push(String(readSheetCell(hRow, c) || '').trim());
+            const cOrig = findColIdx(hText, ['货号']);
+            const cUCode = findColIdx(hText, ['统一货号']);
+            const cDesign = findColIdx(hText, ['统一货号设计号', '设计号']);
+            const cImg = findColIdx(hText, ['图片链接', '图片']);
+            const cYear = findColIdx(hText, ['年份']);
+            const cSeason = findColIdx(hText, ['季节']);
+            const cCat2 = findColIdx(hText, ['二级类目']);
+            const cCat4 = findColIdx(hText, ['四级类目', '商品类目']);
+            const cStatus = findColIdx(hText, ['货品状态', '新旧款']);
+            const cSame = findColIdx(hText, ['是否同款']);
+            for (let r = 1; r < aoa.length; r++) {
+              const row = aoa[r];
+              if (!row) continue;
+              const orig = cleanCode(readSheetCell(row, cOrig));
+              const uCode = cleanCode(readSheetCell(row, cUCode)) || orig;
+              if (!uCode) continue;
+              if (orig) codeToUnifiedLocal.set(orig, uCode);
+              codeToUnifiedLocal.set(uCode, uCode);
+              const rawDesign = String(readSheetCell(row, cDesign) || '').trim();
+              if (rawDesign && !designByUnifiedLocal.has(uCode)) designByUnifiedLocal.set(uCode, rawDesign);
+              const designCode = rawDesign || designByUnifiedLocal.get(uCode) || '';
+              products.push({
+                unifiedCode: uCode,
+                originalCode: orig || uCode,
+                designCode,
+                imgUrl: String(readSheetCell(row, cImg) || ('https://placehold.co/120x120/f8fafc/64748b?text=' + uCode)).trim(),
+                year: String(readSheetCell(row, cYear) || '').trim(),
+                season: String(readSheetCell(row, cSeason) || '').trim(),
+                cat2: String(readSheetCell(row, cCat2) || '').trim(),
+                cat4: String(readSheetCell(row, cCat4) || '').trim(),
+                status: String(readSheetCell(row, cStatus) || '').trim(),
+                isSame: String(readSheetCell(row, cSame) || '').trim()
+              });
+            }
+            for (let i = 0; i < products.length; i++) {
+              if (!products[i].designCode && designByUnifiedLocal.has(products[i].unifiedCode)) {
+                products[i].designCode = designByUnifiedLocal.get(products[i].unifiedCode);
+              }
+            }
+          }
+        }
+
+        let replenishmentRowCount = 0;
+        let replenishmentSheetFound = false;
+        const replenishmentEntries = [];
+        const replenishmentChannelEntries = [];
+        const repName = wb.SheetNames.find(name => /补单表|补单数据|补货单|replenishment|restock/i.test(name))
+          || wb.SheetNames.find(name => name.includes('补单'));
+        if (repName && wb.Sheets[repName]) {
+          const aoa = getSheetAOASheetJS(wb.Sheets[repName]);
+          delete wb.Sheets[repName];
+          if (aoa.length > 0) {
+            const hRow = aoa[0] || [];
+            const hText = [];
+            for (let c = 0; c < hRow.length; c++) hText.push(String(readSheetCell(hRow, c) || '').trim());
+            const cQty = findColIdx(hText, ['补单数量', '补单量', '订货数量']);
+            const cCh = findColIdx(hText, ['补单渠道', '补货渠道', '渠道']);
+            const cArt = hText.indexOf('货号');
+            const cUni = hText.indexOf('统一货号');
+            if (cQty !== -1 && (cArt !== -1 || cUni !== -1)) {
+              replenishmentSheetFound = true;
+              const repMap = new Map();
+              const repChMap = new Map();
+              for (let r = 1; r < aoa.length; r++) {
+                const row = aoa[r];
+                if (!row) continue;
+                const rawArticle = cleanCode(readSheetCell(row, cArt));
+                const rawUnified = cleanCode(readSheetCell(row, cUni));
+                const uCode = rawUnified || codeToUnifiedLocal.get(rawArticle) || rawArticle;
+                if (!uCode) continue;
+                const qty = parseSafeNumber(readSheetCell(row, cQty));
+                const chVal = cCh !== -1 ? String(readSheetCell(row, cCh) || '').trim() : '';
+                if (rawArticle) codeToUnifiedLocal.set(rawArticle, uCode);
+                codeToUnifiedLocal.set(uCode, uCode);
+                repMap.set(uCode, (repMap.get(uCode) || 0) + qty);
+                if (chVal) {
+                  const prevCh = repChMap.get(uCode) || '';
+                  const parts = prevCh ? prevCh.split(' / ') : [];
+                  if (!parts.includes(chVal)) {
+                    parts.push(chVal);
+                    repChMap.set(uCode, parts.join(' / '));
+                  }
+                }
+                replenishmentRowCount++;
+              }
+              repMap.forEach((v, k) => replenishmentEntries.push([k, v]));
+              repChMap.forEach((v, k) => replenishmentChannelEntries.push([k, v]));
+            }
+          }
+        }
+
+        const stockMapLocal = new Map();
+        const stockName = findSheetName(['库存数据', '库存', 'stock']);
+        if (stockName && wb.Sheets[stockName]) {
+          const aoa = getSheetAOASheetJS(wb.Sheets[stockName]);
+          delete wb.Sheets[stockName];
+          if (aoa.length > 1) {
+            const hRow = aoa[0];
+            const hText = [];
+            for (let c = 0; c < hRow.length; c++) hText.push(String(readSheetCell(hRow, c) || '').trim());
+            const cUni = hText.indexOf('统一货号');
+            const cArt = hText.indexOf('货号');
+            const cCol = findColIdx(hText, ['颜色']);
+            const cSz = findColIdx(hText, ['尺码']);
+            const cIn = findColIdx(hText, ['在仓库存', '现库存']);
+            const cTr = findColIdx(hText, ['在途库存', '未出']);
+            for (let r = 1; r < aoa.length; r++) {
+              const row = aoa[r];
+              if (!row) continue;
+              const rawCode = cleanCode(readSheetCell(row, cUni)) || cleanCode(readSheetCell(row, cArt));
+              const uCode = codeToUnifiedLocal.get(rawCode) || rawCode;
+              if (!uCode) continue;
+              const color = String(readSheetCell(row, cCol) || '标准色').trim();
+              const size = cleanSize(readSheetCell(row, cSz) || '均码');
+              const inStock = parseSafeNumber(readSheetCell(row, cIn));
+              const inTransit = parseSafeNumber(readSheetCell(row, cTr));
+              const key = uCode + '||' + color + '||' + size;
+              const exist = stockMapLocal.get(key);
+              if (exist) { exist[0] += inStock; exist[1] += inTransit; }
+              else stockMapLocal.set(key, [inStock, inTransit]);
+            }
+          }
+        }
+
+        const outMapLocal = new Map();
+        const outName = findSheetName(['缺货数据', '缺货', 'outstock']);
+        if (outName && wb.Sheets[outName]) {
+          const aoa = getSheetAOASheetJS(wb.Sheets[outName]);
+          delete wb.Sheets[outName];
+          if (aoa.length > 1) {
+            const hRow = aoa[0];
+            const hText = [];
+            for (let c = 0; c < hRow.length; c++) hText.push(String(readSheetCell(hRow, c) || '').trim());
+            const cUni = hText.indexOf('统一货号');
+            const cArt = hText.indexOf('货号');
+            const cCol = findColIdx(hText, ['颜色']);
+            const cSz = findColIdx(hText, ['尺码']);
+            const cOut = findColIdx(hText, ['缺货数量', '缺货']);
+            for (let r = 1; r < aoa.length; r++) {
+              const row = aoa[r];
+              if (!row) continue;
+              const rawCode = cleanCode(readSheetCell(row, cUni)) || cleanCode(readSheetCell(row, cArt));
+              const uCode = codeToUnifiedLocal.get(rawCode) || rawCode;
+              if (!uCode) continue;
+              const color = String(readSheetCell(row, cCol) || '标准色').trim();
+              const size = cleanSize(readSheetCell(row, cSz) || '均码');
+              const outQty = parseSafeNumber(readSheetCell(row, cOut));
+              const key = uCode + '||' + color + '||' + size;
+              outMapLocal.set(key, (outMapLocal.get(key) || 0) + outQty);
+            }
+          }
+        }
+
+        const salesName = findSheetName(['销售数据', '销售', '流水', 'sales']) || wb.SheetNames[0];
+        let minD = '', maxD = '', rawSalesRowCount = 0;
+        const salesPreAgg = new Map();
+        if (salesName && wb.Sheets[salesName]) {
+          const aoa = getSheetAOASheetJS(wb.Sheets[salesName]);
+          delete wb.Sheets[salesName];
+          if (aoa.length > 1) {
+            const hRow = aoa[0];
+            const hText = [];
+            for (let c = 0; c < hRow.length; c++) hText.push(String(readSheetCell(hRow, c) || '').trim());
+            const cUni = hText.indexOf('统一货号');
+            const cArt = hText.indexOf('货号');
+            const cCol = findColIdx(hText, ['颜色']);
+            const cSz = findColIdx(hText, ['尺码']);
+            const cSt = hText.indexOf('店铺');
+            const cStClass = hText.indexOf('店铺归类');
+            const cDate = findColIdx(hText, ['日期', '销售日期']);
+            const cSales = findColIdx(hText, ['销量', '销售数量']);
+            const totalRows = aoa.length - 1;
+            const reportStep = Math.max(50000, Math.floor(totalRows / 5));
+            for (let r = 1; r < aoa.length; r++) {
+              const row = aoa[r];
+              if (!row) continue;
+              const uRaw = cUni !== -1 ? readSheetCell(row, cUni) : '';
+              const aRaw = cArt !== -1 ? readSheetCell(row, cArt) : '';
+              const rawCode = cleanCode(uRaw || aRaw);
+              if (!rawCode) continue;
+              const uCode = codeToUnifiedLocal.get(rawCode) || rawCode;
+              const color = String(readSheetCell(row, cCol) || '标准色').trim();
+              const size = cleanSize(readSheetCell(row, cSz) || '均码');
+              const rawStore = cSt !== -1 ? String(readSheetCell(row, cSt) || '').trim() : '';
+              const rawStoreClass = cStClass !== -1 ? String(readSheetCell(row, cStClass) || '').trim() : '';
+              const storeClass = rawStoreClass || storeMapLocal.get(rawStore) || rawStore || '全渠道';
+              const { dateStr } = parseSafeDate(readSheetCell(row, cDate), false);
+              const sales = parseSafeNumber(readSheetCell(row, cSales));
+              rawSalesRowCount++;
+              if (dateStr) {
+                if (!minD || dateStr < minD) minD = dateStr;
+                if (!maxD || dateStr > maxD) maxD = dateStr;
+              }
+              const aggKey = uCode + '\t' + color + '\t' + size + '\t' + storeClass + '\t' + dateStr;
+              const prev = salesPreAgg.get(aggKey);
+              salesPreAgg.set(aggKey, prev !== undefined ? prev + sales : sales);
+              if (r % reportStep === 0) {
+                const p = Math.min(95, 70 + Math.round((r / totalRows) * 25));
+                self.postMessage({ type: 'progress', pct: p, step: '已高速扫描 ' + r.toLocaleString() + ' / ' + totalRows.toLocaleString() + ' 行流水...' });
+              }
+            }
+          }
+        }
+
+        const { packedSales, transferables } = packSalesPreAgg(salesPreAgg);
+        self.postMessage({
+          type: 'done',
+          storeMapping,
+          products,
+          codeToUnifiedEntries: Array.from(codeToUnifiedLocal.entries()),
+          replenishmentRowCount,
+          replenishmentSheetFound,
+          replenishmentEntries,
+          replenishmentChannelEntries,
+          stockEntries: Array.from(stockMapLocal.entries()),
+          outEntries: Array.from(outMapLocal.entries()),
+          packedSales,
+          rawSalesRowCount,
+          minD,
+          maxD
+        }, transferables);
+      }
+
+      // ====== 主入口：100万+行级流式解析调度 ======
+      self.onmessage = async function(e) {
+        let buffer = e.data.buffer || null;
+        try {
+          const file = e.data.file || null;
+          const fileName = String(e.data.fileName || (file && file.name) || '').toLowerCase();
+
+          if (fileName.endsWith('.csv')) {
+            await processCsvFileOrBuffer(file, buffer);
+            return;
+          }
+
+          if (!buffer && file) {
+            self.postMessage({ type: 'progress', pct: 20, step: '正在读取本地工作簿数据流...' });
+            buffer = await file.arrayBuffer();
+          }
+
+          const uint8 = new Uint8Array(buffer);
+          const isZip = uint8.length >= 4 && uint8[0] === 0x50 && uint8[1] === 0x4B;
+          if (!isZip) {
+            parseViaSheetJS(buffer);
+            return;
+          }
+
+          self.postMessage({ type: 'progress', pct: 26, step: '解析工作簿压缩索引与共享字典...' });
+          const entries = parseZipDirectory(uint8);
+          const wbEntry = entries.get('xl/workbook.xml');
+          const relsEntry = entries.get('xl/_rels/workbook.xml.rels');
+          if (!wbEntry || !relsEntry) {
+            parseViaSheetJS(buffer);
+            return;
+          }
+
+          const wbXml = await readZipEntryText(uint8, wbEntry);
+          const relsXml = await readZipEntryText(uint8, relsEntry);
+          const { sheets, is1904 } = parseWorkbookManifest(wbXml, relsXml);
+          if (!sheets.length) {
+            parseViaSheetJS(buffer);
+            return;
+          }
+          const sstEntry = entries.get('xl/sharedstrings.xml');
+          const sst = await parseSharedStringsStream(uint8, sstEntry);
+
+          self.postMessage({ type: 'progress', pct: 40, step: '流式读取基础资料、库存与补单表...' });
+
+          const findSheetMeta = (kws) => sheets.find(s => kws.some(k => s.name.toLowerCase().includes(k.toLowerCase())));
+
+          // 1. 辅助映射表
+          const storeMapping = [];
+          const storeMapLocal = new Map();
+          const auxMeta = findSheetMeta(['辅助', '映射', 'mapping']);
+          if (auxMeta && entries.get(auxMeta.path)) {
+            let cSt = -1, cStClass = -1;
+            await streamWorksheetRows(uint8, entries.get(auxMeta.path), sst, (hRow) => {
+              const hText = [];
+              for (let c = 0; c < hRow.length; c++) hText.push(String(hRow[c] !== undefined ? hRow[c] : '').trim());
+              cSt = hText.indexOf('店铺');
+              cStClass = hText.indexOf('店铺归类');
+              const set = new Set();
+              if (cSt !== -1) set.add(cSt);
+              if (cStClass !== -1) set.add(cStClass);
+              return set;
+            }, (row) => {
+              if (cSt === -1 || cStClass === -1) return;
+              const st = String(row[cSt] !== undefined ? row[cSt] : '').trim();
+              const stClass = String(row[cStClass] !== undefined ? row[cStClass] : '').trim();
+              if (st && stClass) {
+                storeMapLocal.set(st, stClass);
+                storeMapping.push([st, stClass]);
+              }
+            });
+          }
+
+          // 2. 商品资料表
+          const products = [];
+          const codeToUnifiedLocal = new Map();
+          const designByUnifiedLocal = new Map();
+          const prodMeta = findSheetMeta(['商品资料', '商品', '资料', 'product']);
+          if (prodMeta && entries.get(prodMeta.path)) {
+            let cOrig = -1, cUCode = -1, cDesign = -1, cImg = -1, cYear = -1, cSeason = -1, cCat2 = -1, cCat4 = -1, cStatus = -1, cSame = -1;
+            await streamWorksheetRows(uint8, entries.get(prodMeta.path), sst, (hRow) => {
+              const hText = [];
+              for (let c = 0; c < hRow.length; c++) hText.push(String(hRow[c] !== undefined ? hRow[c] : '').trim());
+              cOrig = findColIdx(hText, ['货号']);
+              cUCode = findColIdx(hText, ['统一货号']);
+              cDesign = findColIdx(hText, ['统一货号设计号', '设计号']);
+              cImg = findColIdx(hText, ['图片链接', '图片']);
+              cYear = findColIdx(hText, ['年份']);
+              cSeason = findColIdx(hText, ['季节']);
+              cCat2 = findColIdx(hText, ['二级类目']);
+              cCat4 = findColIdx(hText, ['四级类目', '商品类目']);
+              cStatus = findColIdx(hText, ['货品状态', '新旧款']);
+              cSame = findColIdx(hText, ['是否同款']);
+              return new Set([cOrig, cUCode, cDesign, cImg, cYear, cSeason, cCat2, cCat4, cStatus, cSame].filter(i => i !== -1));
+            }, (row) => {
+              const orig = cOrig !== -1 ? cleanCode(row[cOrig]) : '';
+              const uCode = (cUCode !== -1 ? cleanCode(row[cUCode]) : '') || orig;
+              if (!uCode) return;
+              if (orig) codeToUnifiedLocal.set(orig, uCode);
+              codeToUnifiedLocal.set(uCode, uCode);
+              const rawDesign = cDesign !== -1 ? String(row[cDesign] !== undefined ? row[cDesign] : '').trim() : '';
+              if (rawDesign && !designByUnifiedLocal.has(uCode)) designByUnifiedLocal.set(uCode, rawDesign);
+              const designCode = rawDesign || designByUnifiedLocal.get(uCode) || '';
+              const rawImg = cImg !== -1 ? String(row[cImg] !== undefined ? row[cImg] : '').trim() : '';
+              products.push({
+                unifiedCode: uCode,
+                originalCode: orig || uCode,
+                designCode,
+                imgUrl: rawImg || ('https://placehold.co/120x120/f8fafc/64748b?text=' + uCode),
+                year: cYear !== -1 ? String(row[cYear] !== undefined ? row[cYear] : '').trim() : '',
+                season: cSeason !== -1 ? String(row[cSeason] !== undefined ? row[cSeason] : '').trim() : '',
+                cat2: cCat2 !== -1 ? String(row[cCat2] !== undefined ? row[cCat2] : '').trim() : '',
+                cat4: cCat4 !== -1 ? String(row[cCat4] !== undefined ? row[cCat4] : '').trim() : '',
+                status: cStatus !== -1 ? String(row[cStatus] !== undefined ? row[cStatus] : '').trim() : '',
+                isSame: cSame !== -1 ? String(row[cSame] !== undefined ? row[cSame] : '').trim() : ''
+              });
+            });
+            for (let i = 0; i < products.length; i++) {
+              if (!products[i].designCode && designByUnifiedLocal.has(products[i].unifiedCode)) {
+                products[i].designCode = designByUnifiedLocal.get(products[i].unifiedCode);
+              }
             }
           }
 
-          const salesPreAgg = new Map();
+          // 3. 补单表
+          let replenishmentRowCount = 0;
+          let replenishmentSheetFound = false;
+          const replenishmentEntries = [];
+          const replenishmentChannelEntries = [];
+          const repMeta = sheets.find(s => /补单表|补单数据|补货单|replenishment|restock/i.test(s.name))
+            || sheets.find(s => s.name.includes('补单'));
+          if (repMeta && entries.get(repMeta.path)) {
+            let cQty = -1, cCh = -1, cArt = -1, cUni = -1;
+            const repMap = new Map();
+            const repChMap = new Map();
+            await streamWorksheetRows(uint8, entries.get(repMeta.path), sst, (hRow) => {
+              const hText = [];
+              for (let c = 0; c < hRow.length; c++) hText.push(String(hRow[c] !== undefined ? hRow[c] : '').trim());
+              cQty = findColIdx(hText, ['补单数量', '补单量', '订货数量']);
+              cCh = findColIdx(hText, ['补单渠道', '补货渠道', '渠道']);
+              cArt = hText.indexOf('货号');
+              cUni = hText.indexOf('统一货号');
+              if (cQty !== -1 && (cArt !== -1 || cUni !== -1)) {
+                replenishmentSheetFound = true;
+              }
+              return new Set([cQty, cCh, cArt, cUni].filter(i => i !== -1));
+            }, (row) => {
+              if (!replenishmentSheetFound) return;
+              const rawArticle = cArt !== -1 ? cleanCode(row[cArt]) : '';
+              const rawUnified = cUni !== -1 ? cleanCode(row[cUni]) : '';
+              const uCode = rawUnified || codeToUnifiedLocal.get(rawArticle) || rawArticle;
+              if (!uCode) return;
+              const qty = parseSafeNumber(row[cQty]);
+              const chVal = cCh !== -1 ? String(row[cCh] !== undefined ? row[cCh] : '').trim() : '';
+              if (rawArticle) codeToUnifiedLocal.set(rawArticle, uCode);
+              codeToUnifiedLocal.set(uCode, uCode);
+              repMap.set(uCode, (repMap.get(uCode) || 0) + qty);
+              if (chVal) {
+                const prevCh = repChMap.get(uCode) || '';
+                const parts = prevCh ? prevCh.split(' / ') : [];
+                if (!parts.includes(chVal)) {
+                  parts.push(chVal);
+                  repChMap.set(uCode, parts.join(' / '));
+                }
+              }
+              replenishmentRowCount++;
+            });
+            repMap.forEach((v, k) => replenishmentEntries.push([k, v]));
+            repChMap.forEach((v, k) => replenishmentChannelEntries.push([k, v]));
+          }
+
+          // 4. 库存表
+          const stockMapLocal = new Map();
+          const stockMeta = findSheetMeta(['库存数据', '库存', 'stock']);
+          if (stockMeta && entries.get(stockMeta.path)) {
+            let cUni = -1, cArt = -1, cCol = -1, cSz = -1, cIn = -1, cTr = -1;
+            await streamWorksheetRows(uint8, entries.get(stockMeta.path), sst, (hRow) => {
+              const hText = [];
+              for (let c = 0; c < hRow.length; c++) hText.push(String(hRow[c] !== undefined ? hRow[c] : '').trim());
+              cUni = hText.indexOf('统一货号');
+              cArt = hText.indexOf('货号');
+              cCol = findColIdx(hText, ['颜色']);
+              cSz = findColIdx(hText, ['尺码']);
+              cIn = findColIdx(hText, ['在仓库存', '现库存']);
+              cTr = findColIdx(hText, ['在途库存', '未出']);
+              return new Set([cUni, cArt, cCol, cSz, cIn, cTr].filter(i => i !== -1));
+            }, (row) => {
+              const rawCode = (cUni !== -1 ? cleanCode(row[cUni]) : '') || (cArt !== -1 ? cleanCode(row[cArt]) : '');
+              const uCode = codeToUnifiedLocal.get(rawCode) || rawCode;
+              if (!uCode) return;
+              const color = String((cCol !== -1 && row[cCol] !== undefined && row[cCol] !== '') ? row[cCol] : '标准色').trim();
+              const size = cleanSize((cSz !== -1 && row[cSz] !== undefined && row[cSz] !== '') ? row[cSz] : '均码');
+              const inStock = cIn !== -1 ? parseSafeNumber(row[cIn]) : 0;
+              const inTransit = cTr !== -1 ? parseSafeNumber(row[cTr]) : 0;
+              const key = uCode + '||' + color + '||' + size;
+              const exist = stockMapLocal.get(key);
+              if (exist) {
+                exist[0] += inStock;
+                exist[1] += inTransit;
+              } else {
+                stockMapLocal.set(key, [inStock, inTransit]);
+              }
+            });
+          }
+
+          // 5. 缺货表
+          const outMapLocal = new Map();
+          const outMeta = findSheetMeta(['缺货数据', '缺货', 'outstock']);
+          if (outMeta && entries.get(outMeta.path)) {
+            let cUni = -1, cArt = -1, cCol = -1, cSz = -1, cOut = -1;
+            await streamWorksheetRows(uint8, entries.get(outMeta.path), sst, (hRow) => {
+              const hText = [];
+              for (let c = 0; c < hRow.length; c++) hText.push(String(hRow[c] !== undefined ? hRow[c] : '').trim());
+              cUni = hText.indexOf('统一货号');
+              cArt = hText.indexOf('货号');
+              cCol = findColIdx(hText, ['颜色']);
+              cSz = findColIdx(hText, ['尺码']);
+              cOut = findColIdx(hText, ['缺货数量', '缺货']);
+              return new Set([cUni, cArt, cCol, cSz, cOut].filter(i => i !== -1));
+            }, (row) => {
+              const rawCode = (cUni !== -1 ? cleanCode(row[cUni]) : '') || (cArt !== -1 ? cleanCode(row[cArt]) : '');
+              const uCode = codeToUnifiedLocal.get(rawCode) || rawCode;
+              if (!uCode) return;
+              const color = String((cCol !== -1 && row[cCol] !== undefined && row[cCol] !== '') ? row[cCol] : '标准色').trim();
+              const size = cleanSize((cSz !== -1 && row[cSz] !== undefined && row[cSz] !== '') ? row[cSz] : '均码');
+              const outQty = cOut !== -1 ? parseSafeNumber(row[cOut]) : 0;
+              const key = uCode + '||' + color + '||' + size;
+              outMapLocal.set(key, (outMapLocal.get(key) || 0) + outQty);
+            });
+          }
+
+          self.postMessage({ type: 'progress', pct: 55, step: '流式解压并聚合百万级销售流水...' });
+
+          // 6. 销售数据表（流式解压 XML + indexOf 逐行直读 + 低内存预聚合，支持 80万~104万+ 行）
+          const salesMeta = findSheetMeta(['销售数据', '销售', '流水', 'sales']) || sheets[0];
           let minD = '';
           let maxD = '';
           let rawSalesRowCount = 0;
-          let headerParsed = false;
-          let cUni = -1, cArt = -1, cCol = -1, cSz = -1, cSt = -1, cStClass = -1, cDate = -1, cSales = -1;
-          let carry = '';
-          const totalBytes = file ? file.size : buffer.byteLength;
-          let readBytes = 0;
-          let lastReportBytes = 0;
-
-          const handleLine = (rawLine) => {
-            const line = rawLine.endsWith('\\r') ? rawLine.slice(0, -1) : rawLine;
-            if (!line) return;
-            const cols = line.indexOf('"') === -1 ? line.split(',') : parseCsvLine(line);
-            if (!headerParsed) {
-              headerParsed = true;
-              const hText = cols.map(v => String(v || '').replace(/^\\uFEFF/, '').trim());
+          const salesPreAgg = new Map();
+          if (salesMeta && entries.get(salesMeta.path)) {
+            let cUni = -1, cArt = -1, cCol = -1, cSz = -1, cSt = -1, cStClass = -1, cDate = -1, cSales = -1;
+            await streamWorksheetRows(uint8, entries.get(salesMeta.path), sst, (hRow) => {
+              const hText = [];
+              for (let c = 0; c < hRow.length; c++) hText.push(String(hRow[c] !== undefined ? hRow[c] : '').trim());
               cUni = hText.indexOf('统一货号');
               cArt = hText.indexOf('货号');
               cCol = findColIdx(hText, ['颜色']);
@@ -3613,359 +4418,36 @@
               cStClass = hText.indexOf('店铺归类');
               cDate = findColIdx(hText, ['日期', '销售日期']);
               cSales = findColIdx(hText, ['销量', '销售数量']);
-              return;
-            }
-            const uRaw = cUni !== -1 ? cols[cUni] : '';
-            const aRaw = cArt !== -1 ? cols[cArt] : '';
-            const uCode = cleanCode(uRaw || aRaw);
-            if (!uCode) return;
-            const color = String((cCol !== -1 ? cols[cCol] : '') || '标准色').trim();
-            const size = cleanSize((cSz !== -1 ? cols[cSz] : '') || '均码');
-            const rawStore = cSt !== -1 ? String(cols[cSt] || '').trim() : '';
-            const rawStoreClass = cStClass !== -1 ? String(cols[cStClass] || '').trim() : '';
-            const storeClass = rawStoreClass || rawStore || '全渠道';
-            const { dateStr, yearStr } = parseSafeDate(cDate !== -1 ? cols[cDate] : '');
-            const sales = parseSafeNumber(cSales !== -1 ? cols[cSales] : 0);
-            rawSalesRowCount++;
-            if (dateStr) {
-              if (!minD || dateStr < minD) minD = dateStr;
-              if (!maxD || dateStr > maxD) maxD = dateStr;
-            }
-            const aggKey = uCode + '\\t' + color + '\\t' + size + '\\t' + storeClass + '\\t' + dateStr;
-            const exist = salesPreAgg.get(aggKey);
-            if (exist) {
-              exist.sales += sales;
-            } else {
-              salesPreAgg.set(aggKey, { uCode, color, size, storeClass, dateStr, yearStr, sales });
-            }
-          };
+              return new Set([cUni, cArt, cCol, cSz, cSt, cStClass, cDate, cSales].filter(i => i !== -1));
+            }, (row, rIdx) => {
+              const uRaw = cUni !== -1 ? row[cUni] : '';
+              const aRaw = cArt !== -1 ? row[cArt] : '';
+              const rawCode = cleanCode(uRaw || aRaw);
+              if (!rawCode) return;
+              const uCode = codeToUnifiedLocal.get(rawCode) || rawCode;
+              const color = String((cCol !== -1 && row[cCol] !== undefined && row[cCol] !== '') ? row[cCol] : '标准色').trim();
+              const size = cleanSize((cSz !== -1 && row[cSz] !== undefined && row[cSz] !== '') ? row[cSz] : '均码');
+              const rawStore = cSt !== -1 ? String(row[cSt] !== undefined ? row[cSt] : '').trim() : '';
+              const rawStoreClass = cStClass !== -1 ? String(row[cStClass] !== undefined ? row[cStClass] : '').trim() : '';
+              const storeClass = rawStoreClass || storeMapLocal.get(rawStore) || rawStore || '全渠道';
+              const { dateStr } = parseSafeDate(cDate !== -1 ? row[cDate] : '', is1904);
+              const sales = cSales !== -1 ? parseSafeNumber(row[cSales]) : 0;
+              rawSalesRowCount++;
 
-          const decoder = new TextDecoder(encoding);
-          const processTextChunk = (txt) => {
-            carry += txt;
-            let start = 0;
-            let nl;
-            while ((nl = carry.indexOf('\\n', start)) !== -1) {
-              handleLine(carry.slice(start, nl));
-              start = nl + 1;
-            }
-            if (start > 0) carry = carry.slice(start);
-          };
-
-          if (file && file.stream) {
-            const reader = file.stream().getReader();
-            while (true) {
-              const { value, done } = await reader.read();
-              if (done) break;
-              readBytes += value.byteLength;
-              processTextChunk(decoder.decode(value, { stream: true }));
-              if (readBytes - lastReportBytes >= 4 * 1024 * 1024) {
-                lastReportBytes = readBytes;
-                const p = Math.min(95, 25 + Math.round((readBytes / Math.max(1, totalBytes)) * 70));
-                self.postMessage({ type: 'progress', pct: p, step: '已流式扫描 ' + rawSalesRowCount.toLocaleString() + ' 行 CSV 流水...' });
+              if (dateStr) {
+                if (!minD || dateStr < minD) minD = dateStr;
+                if (!maxD || dateStr > maxD) maxD = dateStr;
               }
-            }
-            processTextChunk(decoder.decode());
-          } else {
-            const u8 = new Uint8Array(buffer || await file.arrayBuffer());
-            const CHUNK = 4 * 1024 * 1024;
-            for (let i = 0; i < u8.length; i += CHUNK) {
-              const end = Math.min(i + CHUNK, u8.length);
-              processTextChunk(decoder.decode(u8.subarray(i, end), { stream: end < u8.length }));
-              const p = Math.min(95, 25 + Math.round((end / Math.max(1, u8.length)) * 70));
-              self.postMessage({ type: 'progress', pct: p, step: '已流式扫描 ' + rawSalesRowCount.toLocaleString() + ' 行 CSV 流水...' });
-            }
-          }
-          if (carry.trim()) handleLine(carry);
 
-          const { packedSales, transferables } = packSalesPreAgg(salesPreAgg);
-          self.postMessage({
-            type: 'done',
-            storeMapping: [],
-            products: [],
-            codeToUnifiedEntries: [],
-            replenishmentRowCount: 0,
-            replenishmentSheetFound: false,
-            replenishmentEntries: [],
-            replenishmentChannelEntries: [],
-            stockEntries: [],
-            outEntries: [],
-            packedSales,
-            rawSalesRowCount,
-            minD,
-            maxD
-          }, transferables);
-        }
+              const aggKey = uCode + '\t' + color + '\t' + size + '\t' + storeClass + '\t' + dateStr;
+              const prev = salesPreAgg.get(aggKey);
+              salesPreAgg.set(aggKey, prev !== undefined ? prev + sales : sales);
 
-        // ====== SheetJS 兜底解析（仅用于旧版 .xls 二进制或不支持 DecompressionStream 的环境） ======
-        function readCellSheetJS(row, idx) {
-          if (idx < 0 || !row || idx >= row.length) return '';
-          const c = row[idx];
-          if (c === null || c === undefined) return '';
-          if (typeof c === 'object') return c.v !== undefined ? c.v : (c.w !== undefined ? c.w : '');
-          return c;
-        }
-        function getSheetAOASheetJS(sheet) {
-          if (!sheet) return [];
-          if (Array.isArray(sheet['!data'])) return sheet['!data'];
-          return XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: '' });
-        }
-        function parseViaSheetJS(buffer) {
-          importScripts('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
-          self.postMessage({ type: 'progress', pct: 30, step: '兼容模式读取工作簿...' });
-          const wb = XLSX.read(buffer, {
-            type: 'array',
-            dense: true,
-            cellStyles: false,
-            cellFormula: false,
-            cellHTML: false,
-            cellNF: false,
-            cellText: false
-          });
-          const findSheetName = (kws) => wb.SheetNames.find(n => kws.some(k => n.toLowerCase().includes(k.toLowerCase())));
-          const readSheetCell = (row, idx) => readCellSheetJS(row, idx);
-
-          const storeMapping = [];
-          const storeMapLocal = new Map();
-          const auxName = findSheetName(['辅助', '映射', 'mapping']);
-          if (auxName && wb.Sheets[auxName]) {
-            const aoa = getSheetAOASheetJS(wb.Sheets[auxName]);
-            delete wb.Sheets[auxName];
-            if (aoa.length > 1) {
-              const hRow = aoa[0];
-              const hText = [];
-              for (let c = 0; c < hRow.length; c++) hText.push(String(readSheetCell(hRow, c) || '').trim());
-              const cSt = hText.indexOf('店铺');
-              const cStClass = hText.indexOf('店铺归类');
-              if (cSt !== -1 && cStClass !== -1) {
-                for (let r = 1; r < aoa.length; r++) {
-                  const row = aoa[r];
-                  if (!row) continue;
-                  const st = String(readSheetCell(row, cSt) || '').trim();
-                  const stClass = String(readSheetCell(row, cStClass) || '').trim();
-                  if (st && stClass) {
-                    storeMapLocal.set(st, stClass);
-                    storeMapping.push([st, stClass]);
-                  }
-                }
+              if (rIdx % 50000 === 0) {
+                const p = Math.min(95, 55 + Math.round(Math.min(1, rIdx / 1000000) * 40));
+                self.postMessage({ type: 'progress', pct: p, step: '已流式扫描 ' + rIdx.toLocaleString() + ' 行销售流水...' });
               }
-            }
-          }
-
-          const products = [];
-          const codeToUnifiedLocal = new Map();
-          const designByUnifiedLocal = new Map();
-          const prodName = findSheetName(['商品资料', '商品', '资料', 'product']);
-          if (prodName && wb.Sheets[prodName]) {
-            const aoa = getSheetAOASheetJS(wb.Sheets[prodName]);
-            delete wb.Sheets[prodName];
-            if (aoa.length > 1) {
-              const hRow = aoa[0];
-              const hText = [];
-              for (let c = 0; c < hRow.length; c++) hText.push(String(readSheetCell(hRow, c) || '').trim());
-              const cOrig = findColIdx(hText, ['货号']);
-              const cUCode = findColIdx(hText, ['统一货号']);
-              const cDesign = findColIdx(hText, ['统一货号设计号', '设计号']);
-              const cImg = findColIdx(hText, ['图片链接', '图片']);
-              const cYear = findColIdx(hText, ['年份']);
-              const cSeason = findColIdx(hText, ['季节']);
-              const cCat2 = findColIdx(hText, ['二级类目']);
-              const cCat4 = findColIdx(hText, ['四级类目', '商品类目']);
-              const cStatus = findColIdx(hText, ['货品状态', '新旧款']);
-              const cSame = findColIdx(hText, ['是否同款']);
-              for (let r = 1; r < aoa.length; r++) {
-                const row = aoa[r];
-                if (!row) continue;
-                const orig = cleanCode(readSheetCell(row, cOrig));
-                const uCode = cleanCode(readSheetCell(row, cUCode)) || orig;
-                if (!uCode) continue;
-                if (orig) codeToUnifiedLocal.set(orig, uCode);
-                codeToUnifiedLocal.set(uCode, uCode);
-                const rawDesign = String(readSheetCell(row, cDesign) || '').trim();
-                if (rawDesign && !designByUnifiedLocal.has(uCode)) designByUnifiedLocal.set(uCode, rawDesign);
-                const designCode = rawDesign || designByUnifiedLocal.get(uCode) || '';
-                products.push({
-                  unifiedCode: uCode,
-                  originalCode: orig || uCode,
-                  designCode,
-                  imgUrl: String(readSheetCell(row, cImg) || ('https://placehold.co/120x120/f8fafc/64748b?text=' + uCode)).trim(),
-                  year: String(readSheetCell(row, cYear) || '').trim(),
-                  season: String(readSheetCell(row, cSeason) || '').trim(),
-                  cat2: String(readSheetCell(row, cCat2) || '').trim(),
-                  cat4: String(readSheetCell(row, cCat4) || '').trim(),
-                  status: String(readSheetCell(row, cStatus) || '').trim(),
-                  isSame: String(readSheetCell(row, cSame) || '').trim()
-                });
-              }
-              for (let i = 0; i < products.length; i++) {
-                if (!products[i].designCode && designByUnifiedLocal.has(products[i].unifiedCode)) {
-                  products[i].designCode = designByUnifiedLocal.get(products[i].unifiedCode);
-                }
-              }
-            }
-          }
-
-          let replenishmentRowCount = 0;
-          let replenishmentSheetFound = false;
-          const replenishmentEntries = [];
-          const replenishmentChannelEntries = [];
-          const repName = wb.SheetNames.find(name => /补单表|补单数据|补货单|replenishment|restock/i.test(name))
-            || wb.SheetNames.find(name => name.includes('补单'));
-          if (repName && wb.Sheets[repName]) {
-            const aoa = getSheetAOASheetJS(wb.Sheets[repName]);
-            delete wb.Sheets[repName];
-            if (aoa.length > 0) {
-              const hRow = aoa[0] || [];
-              const hText = [];
-              for (let c = 0; c < hRow.length; c++) hText.push(String(readSheetCell(hRow, c) || '').trim());
-              const cQty = findColIdx(hText, ['补单数量', '补单量', '订货数量']);
-              const cCh = findColIdx(hText, ['补单渠道', '补货渠道', '渠道']);
-              const cArt = hText.indexOf('货号');
-              const cUni = hText.indexOf('统一货号');
-              if (cQty !== -1 && (cArt !== -1 || cUni !== -1)) {
-                replenishmentSheetFound = true;
-                const repMap = new Map();
-                const repChMap = new Map();
-                for (let r = 1; r < aoa.length; r++) {
-                  const row = aoa[r];
-                  if (!row) continue;
-                  const rawArticle = cleanCode(readSheetCell(row, cArt));
-                  const rawUnified = cleanCode(readSheetCell(row, cUni));
-                  const uCode = rawUnified || codeToUnifiedLocal.get(rawArticle) || rawArticle;
-                  if (!uCode) continue;
-                  const qty = parseSafeNumber(readSheetCell(row, cQty));
-                  const chVal = cCh !== -1 ? String(readSheetCell(row, cCh) || '').trim() : '';
-                  if (rawArticle) codeToUnifiedLocal.set(rawArticle, uCode);
-                  codeToUnifiedLocal.set(uCode, uCode);
-                  repMap.set(uCode, (repMap.get(uCode) || 0) + qty);
-                  if (chVal) {
-                    const prevCh = repChMap.get(uCode) || '';
-                    const parts = prevCh ? prevCh.split(' / ') : [];
-                    if (!parts.includes(chVal)) {
-                      parts.push(chVal);
-                      repChMap.set(uCode, parts.join(' / '));
-                    }
-                  }
-                  replenishmentRowCount++;
-                }
-                repMap.forEach((v, k) => replenishmentEntries.push([k, v]));
-                repChMap.forEach((v, k) => replenishmentChannelEntries.push([k, v]));
-              }
-            }
-          }
-
-          const stockMapLocal = new Map();
-          const stockName = findSheetName(['库存数据', '库存', 'stock']);
-          if (stockName && wb.Sheets[stockName]) {
-            const aoa = getSheetAOASheetJS(wb.Sheets[stockName]);
-            delete wb.Sheets[stockName];
-            if (aoa.length > 1) {
-              const hRow = aoa[0];
-              const hText = [];
-              for (let c = 0; c < hRow.length; c++) hText.push(String(readSheetCell(hRow, c) || '').trim());
-              const cUni = hText.indexOf('统一货号');
-              const cArt = hText.indexOf('货号');
-              const cCol = findColIdx(hText, ['颜色']);
-              const cSz = findColIdx(hText, ['尺码']);
-              const cIn = findColIdx(hText, ['在仓库存', '现库存']);
-              const cTr = findColIdx(hText, ['在途库存', '未出']);
-              for (let r = 1; r < aoa.length; r++) {
-                const row = aoa[r];
-                if (!row) continue;
-                const rawCode = cleanCode(readSheetCell(row, cUni)) || cleanCode(readSheetCell(row, cArt));
-                const uCode = codeToUnifiedLocal.get(rawCode) || rawCode;
-                if (!uCode) continue;
-                const color = String(readSheetCell(row, cCol) || '标准色').trim();
-                const size = cleanSize(readSheetCell(row, cSz) || '均码');
-                const inStock = parseSafeNumber(readSheetCell(row, cIn));
-                const inTransit = parseSafeNumber(readSheetCell(row, cTr));
-                const key = uCode + '||' + color + '||' + size;
-                const exist = stockMapLocal.get(key);
-                if (exist) { exist[0] += inStock; exist[1] += inTransit; }
-                else stockMapLocal.set(key, [inStock, inTransit]);
-              }
-            }
-          }
-
-          const outMapLocal = new Map();
-          const outName = findSheetName(['缺货数据', '缺货', 'outstock']);
-          if (outName && wb.Sheets[outName]) {
-            const aoa = getSheetAOASheetJS(wb.Sheets[outName]);
-            delete wb.Sheets[outName];
-            if (aoa.length > 1) {
-              const hRow = aoa[0];
-              const hText = [];
-              for (let c = 0; c < hRow.length; c++) hText.push(String(readSheetCell(hRow, c) || '').trim());
-              const cUni = hText.indexOf('统一货号');
-              const cArt = hText.indexOf('货号');
-              const cCol = findColIdx(hText, ['颜色']);
-              const cSz = findColIdx(hText, ['尺码']);
-              const cOut = findColIdx(hText, ['缺货数量', '缺货']);
-              for (let r = 1; r < aoa.length; r++) {
-                const row = aoa[r];
-                if (!row) continue;
-                const rawCode = cleanCode(readSheetCell(row, cUni)) || cleanCode(readSheetCell(row, cArt));
-                const uCode = codeToUnifiedLocal.get(rawCode) || rawCode;
-                if (!uCode) continue;
-                const color = String(readSheetCell(row, cCol) || '标准色').trim();
-                const size = cleanSize(readSheetCell(row, cSz) || '均码');
-                const outQty = parseSafeNumber(readSheetCell(row, cOut));
-                const key = uCode + '||' + color + '||' + size;
-                outMapLocal.set(key, (outMapLocal.get(key) || 0) + outQty);
-              }
-            }
-          }
-
-          const salesName = findSheetName(['销售数据', '销售', '流水', 'sales']) || wb.SheetNames[0];
-          let minD = '', maxD = '', rawSalesRowCount = 0;
-          const salesPreAgg = new Map();
-          if (salesName && wb.Sheets[salesName]) {
-            const aoa = getSheetAOASheetJS(wb.Sheets[salesName]);
-            delete wb.Sheets[salesName];
-            if (aoa.length > 1) {
-              const hRow = aoa[0];
-              const hText = [];
-              for (let c = 0; c < hRow.length; c++) hText.push(String(readSheetCell(hRow, c) || '').trim());
-              const cUni = hText.indexOf('统一货号');
-              const cArt = hText.indexOf('货号');
-              const cCol = findColIdx(hText, ['颜色']);
-              const cSz = findColIdx(hText, ['尺码']);
-              const cSt = hText.indexOf('店铺');
-              const cStClass = hText.indexOf('店铺归类');
-              const cDate = findColIdx(hText, ['日期', '销售日期']);
-              const cSales = findColIdx(hText, ['销量', '销售数量']);
-              const totalRows = aoa.length - 1;
-              const reportStep = Math.max(50000, Math.floor(totalRows / 5));
-              for (let r = 1; r < aoa.length; r++) {
-                const row = aoa[r];
-                if (!row) continue;
-                const uRaw = cUni !== -1 ? readSheetCell(row, cUni) : '';
-                const aRaw = cArt !== -1 ? readSheetCell(row, cArt) : '';
-                const rawCode = cleanCode(uRaw || aRaw);
-                if (!rawCode) continue;
-                const uCode = codeToUnifiedLocal.get(rawCode) || rawCode;
-                const color = String(readSheetCell(row, cCol) || '标准色').trim();
-                const size = cleanSize(readSheetCell(row, cSz) || '均码');
-                const rawStore = cSt !== -1 ? String(readSheetCell(row, cSt) || '').trim() : '';
-                const rawStoreClass = cStClass !== -1 ? String(readSheetCell(row, cStClass) || '').trim() : '';
-                const storeClass = rawStoreClass || storeMapLocal.get(rawStore) || rawStore || '全渠道';
-                const { dateStr, yearStr } = parseSafeDate(readSheetCell(row, cDate));
-                const sales = parseSafeNumber(readSheetCell(row, cSales));
-                rawSalesRowCount++;
-                if (dateStr) {
-                  if (!minD || dateStr < minD) minD = dateStr;
-                  if (!maxD || dateStr > maxD) maxD = dateStr;
-                }
-                const aggKey = uCode + '\\t' + color + '\\t' + size + '\\t' + storeClass + '\\t' + dateStr;
-                const exist = salesPreAgg.get(aggKey);
-                if (exist) exist.sales += sales;
-                else salesPreAgg.set(aggKey, { uCode, color, size, storeClass, dateStr, yearStr, sales });
-                if (r % reportStep === 0) {
-                  const p = Math.min(95, 70 + Math.round((r / totalRows) * 25));
-                  self.postMessage({ type: 'progress', pct: p, step: '已高速扫描 ' + r.toLocaleString() + ' / ' + totalRows.toLocaleString() + ' 行流水...' });
-                }
-              }
-            }
+            });
           }
 
           const { packedSales, transferables } = packSalesPreAgg(salesPreAgg);
@@ -3985,314 +4467,26 @@
             minD,
             maxD
           }, transferables);
-        }
-
-        // ====== 主入口：100万+行级流式解析调度 ======
-        self.onmessage = async function(e) {
-          try {
-            const file = e.data.file || null;
-            const fileName = String(e.data.fileName || (file && file.name) || '').toLowerCase();
-            let buffer = e.data.buffer || null;
-
-            if (fileName.endsWith('.csv')) {
-              await processCsvFileOrBuffer(file, buffer);
-              return;
-            }
-
-            if (!buffer && file) {
-              self.postMessage({ type: 'progress', pct: 20, step: '正在读取本地工作簿数据流...' });
-              buffer = await file.arrayBuffer();
-            }
-
-            const uint8 = new Uint8Array(buffer);
-            const isZip = uint8.length >= 4 && uint8[0] === 0x50 && uint8[1] === 0x4B;
-            if (!isZip || typeof DecompressionStream === 'undefined') {
+        } catch (err) {
+          // 流式引擎遇到特殊格式时，在 Worker 内尝试 SheetJS 兼容兜底
+          if (buffer) {
+            try {
               parseViaSheetJS(buffer);
               return;
-            }
-
-            self.postMessage({ type: 'progress', pct: 26, step: '解析工作簿压缩索引与共享字典...' });
-            const entries = parseZipDirectory(uint8);
-            const wbEntry = entries.get('xl/workbook.xml');
-            const relsEntry = entries.get('xl/_rels/workbook.xml.rels');
-            if (!wbEntry || !relsEntry) {
-              parseViaSheetJS(buffer);
+            } catch (fallbackErr) {
+              self.postMessage({ type: 'error', message: fallbackErr && fallbackErr.message ? fallbackErr.message : String(fallbackErr) });
               return;
             }
-
-            const wbXml = await readZipEntryText(uint8, wbEntry);
-            const relsXml = await readZipEntryText(uint8, relsEntry);
-            const sheets = parseWorkbookManifest(wbXml, relsXml);
-            const sstEntry = entries.get('xl/sharedStrings.xml');
-            const sst = await parseSharedStringsStream(uint8, sstEntry);
-
-            self.postMessage({ type: 'progress', pct: 40, step: '流式读取基础资料、库存与补单表...' });
-
-            const findSheetMeta = (kws) => sheets.find(s => kws.some(k => s.name.toLowerCase().includes(k.toLowerCase())));
-
-            // 1. 辅助映射表
-            const storeMapping = [];
-            const storeMapLocal = new Map();
-            const auxMeta = findSheetMeta(['辅助', '映射', 'mapping']);
-            if (auxMeta && entries.get(auxMeta.path)) {
-              let cSt = -1, cStClass = -1;
-              await streamWorksheetRows(uint8, entries.get(auxMeta.path), sst, (hRow) => {
-                const hText = [];
-                for (let c = 0; c < hRow.length; c++) hText.push(String(hRow[c] !== undefined ? hRow[c] : '').trim());
-                cSt = hText.indexOf('店铺');
-                cStClass = hText.indexOf('店铺归类');
-                const set = new Set();
-                if (cSt !== -1) set.add(cSt);
-                if (cStClass !== -1) set.add(cStClass);
-                return set;
-              }, (row) => {
-                if (cSt === -1 || cStClass === -1) return;
-                const st = String(row[cSt] !== undefined ? row[cSt] : '').trim();
-                const stClass = String(row[cStClass] !== undefined ? row[cStClass] : '').trim();
-                if (st && stClass) {
-                  storeMapLocal.set(st, stClass);
-                  storeMapping.push([st, stClass]);
-                }
-              });
-            }
-
-            // 2. 商品资料表
-            const products = [];
-            const codeToUnifiedLocal = new Map();
-            const designByUnifiedLocal = new Map();
-            const prodMeta = findSheetMeta(['商品资料', '商品', '资料', 'product']);
-            if (prodMeta && entries.get(prodMeta.path)) {
-              let cOrig = -1, cUCode = -1, cDesign = -1, cImg = -1, cYear = -1, cSeason = -1, cCat2 = -1, cCat4 = -1, cStatus = -1, cSame = -1;
-              await streamWorksheetRows(uint8, entries.get(prodMeta.path), sst, (hRow) => {
-                const hText = [];
-                for (let c = 0; c < hRow.length; c++) hText.push(String(hRow[c] !== undefined ? hRow[c] : '').trim());
-                cOrig = findColIdx(hText, ['货号']);
-                cUCode = findColIdx(hText, ['统一货号']);
-                cDesign = findColIdx(hText, ['统一货号设计号', '设计号']);
-                cImg = findColIdx(hText, ['图片链接', '图片']);
-                cYear = findColIdx(hText, ['年份']);
-                cSeason = findColIdx(hText, ['季节']);
-                cCat2 = findColIdx(hText, ['二级类目']);
-                cCat4 = findColIdx(hText, ['四级类目', '商品类目']);
-                cStatus = findColIdx(hText, ['货品状态', '新旧款']);
-                cSame = findColIdx(hText, ['是否同款']);
-                return new Set([cOrig, cUCode, cDesign, cImg, cYear, cSeason, cCat2, cCat4, cStatus, cSame].filter(i => i !== -1));
-              }, (row) => {
-                const orig = cOrig !== -1 ? cleanCode(row[cOrig]) : '';
-                const uCode = (cUCode !== -1 ? cleanCode(row[cUCode]) : '') || orig;
-                if (!uCode) return;
-                if (orig) codeToUnifiedLocal.set(orig, uCode);
-                codeToUnifiedLocal.set(uCode, uCode);
-                const rawDesign = cDesign !== -1 ? String(row[cDesign] !== undefined ? row[cDesign] : '').trim() : '';
-                if (rawDesign && !designByUnifiedLocal.has(uCode)) designByUnifiedLocal.set(uCode, rawDesign);
-                const designCode = rawDesign || designByUnifiedLocal.get(uCode) || '';
-                const rawImg = cImg !== -1 ? String(row[cImg] !== undefined ? row[cImg] : '').trim() : '';
-                products.push({
-                  unifiedCode: uCode,
-                  originalCode: orig || uCode,
-                  designCode,
-                  imgUrl: rawImg || ('https://placehold.co/120x120/f8fafc/64748b?text=' + uCode),
-                  year: cYear !== -1 ? String(row[cYear] !== undefined ? row[cYear] : '').trim() : '',
-                  season: cSeason !== -1 ? String(row[cSeason] !== undefined ? row[cSeason] : '').trim() : '',
-                  cat2: cCat2 !== -1 ? String(row[cCat2] !== undefined ? row[cCat2] : '').trim() : '',
-                  cat4: cCat4 !== -1 ? String(row[cCat4] !== undefined ? row[cCat4] : '').trim() : '',
-                  status: cStatus !== -1 ? String(row[cStatus] !== undefined ? row[cStatus] : '').trim() : '',
-                  isSame: cSame !== -1 ? String(row[cSame] !== undefined ? row[cSame] : '').trim() : ''
-                });
-              });
-              for (let i = 0; i < products.length; i++) {
-                if (!products[i].designCode && designByUnifiedLocal.has(products[i].unifiedCode)) {
-                  products[i].designCode = designByUnifiedLocal.get(products[i].unifiedCode);
-                }
-              }
-            }
-
-            // 3. 补单表
-            let replenishmentRowCount = 0;
-            let replenishmentSheetFound = false;
-            const replenishmentEntries = [];
-            const replenishmentChannelEntries = [];
-            const repMeta = sheets.find(s => /补单表|补单数据|补货单|replenishment|restock/i.test(s.name))
-              || sheets.find(s => s.name.includes('补单'));
-            if (repMeta && entries.get(repMeta.path)) {
-              let cQty = -1, cCh = -1, cArt = -1, cUni = -1;
-              const repMap = new Map();
-              const repChMap = new Map();
-              await streamWorksheetRows(uint8, entries.get(repMeta.path), sst, (hRow) => {
-                const hText = [];
-                for (let c = 0; c < hRow.length; c++) hText.push(String(hRow[c] !== undefined ? hRow[c] : '').trim());
-                cQty = findColIdx(hText, ['补单数量', '补单量', '订货数量']);
-                cCh = findColIdx(hText, ['补单渠道', '补货渠道', '渠道']);
-                cArt = hText.indexOf('货号');
-                cUni = hText.indexOf('统一货号');
-                if (cQty !== -1 && (cArt !== -1 || cUni !== -1)) {
-                  replenishmentSheetFound = true;
-                }
-                return new Set([cQty, cCh, cArt, cUni].filter(i => i !== -1));
-              }, (row) => {
-                if (!replenishmentSheetFound) return;
-                const rawArticle = cArt !== -1 ? cleanCode(row[cArt]) : '';
-                const rawUnified = cUni !== -1 ? cleanCode(row[cUni]) : '';
-                const uCode = rawUnified || codeToUnifiedLocal.get(rawArticle) || rawArticle;
-                if (!uCode) return;
-                const qty = parseSafeNumber(row[cQty]);
-                const chVal = cCh !== -1 ? String(row[cCh] !== undefined ? row[cCh] : '').trim() : '';
-                if (rawArticle) codeToUnifiedLocal.set(rawArticle, uCode);
-                codeToUnifiedLocal.set(uCode, uCode);
-                repMap.set(uCode, (repMap.get(uCode) || 0) + qty);
-                if (chVal) {
-                  const prevCh = repChMap.get(uCode) || '';
-                  const parts = prevCh ? prevCh.split(' / ') : [];
-                  if (!parts.includes(chVal)) {
-                    parts.push(chVal);
-                    repChMap.set(uCode, parts.join(' / '));
-                  }
-                }
-                replenishmentRowCount++;
-              });
-              repMap.forEach((v, k) => replenishmentEntries.push([k, v]));
-              repChMap.forEach((v, k) => replenishmentChannelEntries.push([k, v]));
-            }
-
-            // 4. 库存表
-            const stockMapLocal = new Map();
-            const stockMeta = findSheetMeta(['库存数据', '库存', 'stock']);
-            if (stockMeta && entries.get(stockMeta.path)) {
-              let cUni = -1, cArt = -1, cCol = -1, cSz = -1, cIn = -1, cTr = -1;
-              await streamWorksheetRows(uint8, entries.get(stockMeta.path), sst, (hRow) => {
-                const hText = [];
-                for (let c = 0; c < hRow.length; c++) hText.push(String(hRow[c] !== undefined ? hRow[c] : '').trim());
-                cUni = hText.indexOf('统一货号');
-                cArt = hText.indexOf('货号');
-                cCol = findColIdx(hText, ['颜色']);
-                cSz = findColIdx(hText, ['尺码']);
-                cIn = findColIdx(hText, ['在仓库存', '现库存']);
-                cTr = findColIdx(hText, ['在途库存', '未出']);
-                return new Set([cUni, cArt, cCol, cSz, cIn, cTr].filter(i => i !== -1));
-              }, (row) => {
-                const rawCode = (cUni !== -1 ? cleanCode(row[cUni]) : '') || (cArt !== -1 ? cleanCode(row[cArt]) : '');
-                const uCode = codeToUnifiedLocal.get(rawCode) || rawCode;
-                if (!uCode) return;
-                const color = String((cCol !== -1 && row[cCol] !== undefined && row[cCol] !== '') ? row[cCol] : '标准色').trim();
-                const size = cleanSize((cSz !== -1 && row[cSz] !== undefined && row[cSz] !== '') ? row[cSz] : '均码');
-                const inStock = cIn !== -1 ? parseSafeNumber(row[cIn]) : 0;
-                const inTransit = cTr !== -1 ? parseSafeNumber(row[cTr]) : 0;
-                const key = uCode + '||' + color + '||' + size;
-                const exist = stockMapLocal.get(key);
-                if (exist) {
-                  exist[0] += inStock;
-                  exist[1] += inTransit;
-                } else {
-                  stockMapLocal.set(key, [inStock, inTransit]);
-                }
-              });
-            }
-
-            // 5. 缺货表
-            const outMapLocal = new Map();
-            const outMeta = findSheetMeta(['缺货数据', '缺货', 'outstock']);
-            if (outMeta && entries.get(outMeta.path)) {
-              let cUni = -1, cArt = -1, cCol = -1, cSz = -1, cOut = -1;
-              await streamWorksheetRows(uint8, entries.get(outMeta.path), sst, (hRow) => {
-                const hText = [];
-                for (let c = 0; c < hRow.length; c++) hText.push(String(hRow[c] !== undefined ? hRow[c] : '').trim());
-                cUni = hText.indexOf('统一货号');
-                cArt = hText.indexOf('货号');
-                cCol = findColIdx(hText, ['颜色']);
-                cSz = findColIdx(hText, ['尺码']);
-                cOut = findColIdx(hText, ['缺货数量', '缺货']);
-                return new Set([cUni, cArt, cCol, cSz, cOut].filter(i => i !== -1));
-              }, (row) => {
-                const rawCode = (cUni !== -1 ? cleanCode(row[cUni]) : '') || (cArt !== -1 ? cleanCode(row[cArt]) : '');
-                const uCode = codeToUnifiedLocal.get(rawCode) || rawCode;
-                if (!uCode) return;
-                const color = String((cCol !== -1 && row[cCol] !== undefined && row[cCol] !== '') ? row[cCol] : '标准色').trim();
-                const size = cleanSize((cSz !== -1 && row[cSz] !== undefined && row[cSz] !== '') ? row[cSz] : '均码');
-                const outQty = cOut !== -1 ? parseSafeNumber(row[cOut]) : 0;
-                const key = uCode + '||' + color + '||' + size;
-                outMapLocal.set(key, (outMapLocal.get(key) || 0) + outQty);
-              });
-            }
-
-            self.postMessage({ type: 'progress', pct: 55, step: '流式解压并聚合百万级销售流水...' });
-
-            // 6. 销售数据表（流式解压 XML + 行级预聚合，不驻留整表内存，支持 100万+ 行）
-            const salesMeta = findSheetMeta(['销售数据', '销售', '流水', 'sales']) || sheets[0];
-            let minD = '';
-            let maxD = '';
-            let rawSalesRowCount = 0;
-            const salesPreAgg = new Map();
-            if (salesMeta && entries.get(salesMeta.path)) {
-              let cUni = -1, cArt = -1, cCol = -1, cSz = -1, cSt = -1, cStClass = -1, cDate = -1, cSales = -1;
-              await streamWorksheetRows(uint8, entries.get(salesMeta.path), sst, (hRow) => {
-                const hText = [];
-                for (let c = 0; c < hRow.length; c++) hText.push(String(hRow[c] !== undefined ? hRow[c] : '').trim());
-                cUni = hText.indexOf('统一货号');
-                cArt = hText.indexOf('货号');
-                cCol = findColIdx(hText, ['颜色']);
-                cSz = findColIdx(hText, ['尺码']);
-                cSt = hText.indexOf('店铺');
-                cStClass = hText.indexOf('店铺归类');
-                cDate = findColIdx(hText, ['日期', '销售日期']);
-                cSales = findColIdx(hText, ['销量', '销售数量']);
-                return new Set([cUni, cArt, cCol, cSz, cSt, cStClass, cDate, cSales].filter(i => i !== -1));
-              }, (row, rIdx) => {
-                const uRaw = cUni !== -1 ? row[cUni] : '';
-                const aRaw = cArt !== -1 ? row[cArt] : '';
-                const rawCode = cleanCode(uRaw || aRaw);
-                if (!rawCode) return;
-                const uCode = codeToUnifiedLocal.get(rawCode) || rawCode;
-                const color = String((cCol !== -1 && row[cCol] !== undefined && row[cCol] !== '') ? row[cCol] : '标准色').trim();
-                const size = cleanSize((cSz !== -1 && row[cSz] !== undefined && row[cSz] !== '') ? row[cSz] : '均码');
-                const rawStore = cSt !== -1 ? String(row[cSt] !== undefined ? row[cSt] : '').trim() : '';
-                const rawStoreClass = cStClass !== -1 ? String(row[cStClass] !== undefined ? row[cStClass] : '').trim() : '';
-                const storeClass = rawStoreClass || storeMapLocal.get(rawStore) || rawStore || '全渠道';
-                const { dateStr, yearStr } = parseSafeDate(cDate !== -1 ? row[cDate] : '');
-                const sales = cSales !== -1 ? parseSafeNumber(row[cSales]) : 0;
-                rawSalesRowCount++;
-
-                if (dateStr) {
-                  if (!minD || dateStr < minD) minD = dateStr;
-                  if (!maxD || dateStr > maxD) maxD = dateStr;
-                }
-
-                const aggKey = uCode + '\\t' + color + '\\t' + size + '\\t' + storeClass + '\\t' + dateStr;
-                const exist = salesPreAgg.get(aggKey);
-                if (exist) {
-                  exist.sales += sales;
-                } else {
-                  salesPreAgg.set(aggKey, { uCode, color, size, storeClass, dateStr, yearStr, sales });
-                }
-
-                if (rIdx % 50000 === 0) {
-                  const p = Math.min(95, 55 + Math.round(Math.min(1, rIdx / 1200000) * 40));
-                  self.postMessage({ type: 'progress', pct: p, step: '已流式扫描 ' + rIdx.toLocaleString() + ' 行销售流水...' });
-                }
-              });
-            }
-
-            const { packedSales, transferables } = packSalesPreAgg(salesPreAgg);
-            self.postMessage({
-              type: 'done',
-              storeMapping,
-              products,
-              codeToUnifiedEntries: Array.from(codeToUnifiedLocal.entries()),
-              replenishmentRowCount,
-              replenishmentSheetFound,
-              replenishmentEntries,
-              replenishmentChannelEntries,
-              stockEntries: Array.from(stockMapLocal.entries()),
-              outEntries: Array.from(outMapLocal.entries()),
-              packedSales,
-              rawSalesRowCount,
-              minD,
-              maxD
-            }, transferables);
-          } catch (err) {
-            self.postMessage({ type: 'error', message: err && err.message ? err.message : String(err) });
           }
-        };
-      `;
+          self.postMessage({ type: 'error', message: err && err.message ? err.message : String(err) });
+        }
+      };
+    }
+
+    let EXCEL_WORKER_URL = null;
+    function getExcelWorkerUrl() {
+      if (EXCEL_WORKER_URL) return EXCEL_WORKER_URL;
+      const workerCode = '(' + excelWorkerMain.toString() + ')();';
       try {
         const blob = new Blob([workerCode], { type: 'application/javascript' });
         EXCEL_WORKER_URL = URL.createObjectURL(blob);
